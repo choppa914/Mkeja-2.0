@@ -1,0 +1,4 @@
+@import "tailwindcss";
+
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: #E9EAE4; font-family: Poppins, system-ui, sans-serif; }

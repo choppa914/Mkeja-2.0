@@ -178,3 +178,4 @@ These panels still show sample content in live mode and are the next things to c
 - A browser test covers demo mode on all 23 screens.
 - A browser test covers live mode against a mock API: payment prompt and polling, passes, gate decisions, error messages and Keja.
 # mkeja
+# mkeja
