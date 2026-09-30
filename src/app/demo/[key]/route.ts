@@ -23,5 +23,5 @@ export async function GET(_req: Request, { params }: { params: Promise<{ key: st
   jar.set(DEMO_COOKIE, person.key, {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 8,
   });
-  return to(pagePath(person.role) + "?screen=rent&modal=invoice");
+  return to(pagePath(person.role));
 }

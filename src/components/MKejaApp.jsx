@@ -1888,7 +1888,7 @@ export default function MKejaApp({ initial = null, lockRole = null, person = nul
     screen: ROLES[startRole]?.nav.some(([k]) => k === initialScreen) ? initialScreen : ROLES[startRole]?.nav[0][0] ?? "today",
     params: {},
   });
-  const [modal, setModal] = useState(typeof window !== "undefined" && window.location.search.includes("modal=invoice") ? { type: "invoice", data: { doc: DEMO_INVOICE } } : null);
+  const [modal, setModal] = useState(null);
   const [ask, setAskRaw] = useState(false);
   const [toasts, setToasts] = useState([]);
   const [rent, setRent] = useState(live ? (live.tenant?.rent?.amount ?? 0) : 45000);
