@@ -15,8 +15,7 @@
 
 import React, { useState, useEffect, useLayoutEffect, useRef, createContext, useContext } from "react";
 import {
-  Check, Plus, ChevronDown, Sparkles, User, Users, Store, X, Camera, Truck, Car, Wrench,
-  Monitor, Flame, Box,
+  Check, Sparkles, User, X, Camera, Truck, Car, Wrench, Monitor, Flame, Box,
 } from "lucide-react";
 
 export const T = {
@@ -29,7 +28,13 @@ export const T = {
 };
 export const FONT = "Poppins, system-ui, sans-serif";
 export const t = (s, w = 400, c = T.ink2, x = {}) => ({ fontFamily: FONT, fontSize: s, fontWeight: w, color: c, lineHeight: 1.45, ...x });
-export const display = (s, c = T.ink) => t(s, 600, c, { lineHeight: 1.14, letterSpacing: "-0.025em" });
+/**
+ * Display type is fluid. A 34px headline reads as 34px on a laptop and as 25px
+ * on a 360px phone, moving smoothly between the two rather than snapping at a
+ * breakpoint. Small sizes are left alone: body text should not move.
+ */
+const fluid = (px) => (px < 20 ? px : `clamp(${Math.round(px * 0.72)}px, ${(px * 0.6).toFixed(1)}px + 1.5vw, ${px}px)`);
+export const display = (s, c = T.ink) => ({ ...t(s, 600, c, { lineHeight: 1.14, letterSpacing: "-0.025em" }), fontSize: fluid(s) });
 export const num = { fontVariantNumeric: "tabular-nums" };
 export const kes = (n) => Math.round(n).toLocaleString("en-KE");
 export const fmt = (n) => "KES " + kes(n);
@@ -80,7 +85,6 @@ export const TONE = {
   info: [T.skySoft, T.sky], ai: [T.jacSoft, T.jac], dark: ["rgba(255,255,255,.1)", "#fff"], paper: [T.paper, T.ink2],
 };
 export const DOT = { ok: T.sage, due: T.lightDk, bad: T.murram, info: T.sky, ai: T.jac, neutral: T.faint };
-
 
 /* ------------------------------------------------- categories and visitors */
 export const CAT = {
@@ -475,7 +479,6 @@ export const Product = ({ it, onBuy, onOpen, mine }) => {
   );
 };
 
-
 /* ------------------------------------------------- operator-density pieces */
 export const Ticker = ({ items }) => (
   <div className="flex overflow-x-auto k-noscroll" style={{ background: T.paper, borderRadius: 18 }}>
@@ -501,7 +504,6 @@ export const StageDots = ({ at, steps }) => (
     {steps.map((s, i) => <span key={s} title={s} style={{ width: i === at ? 16 : 6, height: 6, borderRadius: 999, background: i <= at ? T.night : T.line, transition: "width .4s cubic-bezier(.2,.8,.2,1), background-color .4s" }} />)}
   </span>
 );
-
 
 /* ----------------------------------------------------------- modal shell */
 export const Sheet = ({ title, onClose, children }) => {
@@ -578,5 +580,27 @@ ${STAGGER}
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important }
 }
 input::placeholder, textarea::placeholder { color: ${T.faint} }
+
+/* ---------------------------------------------------------------- the frame
+   The app runs from a 320px phone to an ultrawide desktop. One wrapper decides
+   how wide the content may get, widening in steps rather than stretching a
+   two-column layout across 2,500px. Nothing may ever scroll sideways: tables
+   and the dock scroll inside themselves instead. */
+.k-wrap { width: 100%; margin-inline: auto; max-width: 1180px; min-width: 0 }
+@media (min-width: 1536px) { .k-wrap { max-width: 1340px } }
+@media (min-width: 1800px) { .k-wrap { max-width: 1520px } }
+@media (min-width: 2200px) { .k-wrap { max-width: 1680px } }
+.k-app { overflow-x: clip }
+.k-app img, .k-app svg { max-width: 100% }
+.k-app table { width: 100% }
+
+/* Phones with a rounded chin: keep the dock and the page clear of it. */
+.k-dock { bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important }
+.k-main { padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)) }
+
+/* Very short landscape phones: give the sticky detail panes room to scroll. */
+@media (max-height: 520px) {
+  .lg\\:sticky { position: static !important }
+}
 `;
 

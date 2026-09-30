@@ -34,8 +34,11 @@ export default function LoginForm({ demo }: { demo: boolean }) {
     return (
       <Shell>
         <h1 style={{ fontSize: 26, fontWeight: 600, color: C.ink, letterSpacing: "-0.02em", margin: 0 }}>Demo mode</h1>
-        <p style={{ color: C.dim, fontSize: 14, lineHeight: 1.6 }}>Sign-in turns on once you add your Supabase keys to <code>.env.local</code>. Until then the app runs on sample data.</p>
-        <button style={btn("ink")} onClick={() => router.push("/app")}>Open the demo</button>
+        <p style={{ color: C.dim, fontSize: 14, lineHeight: 1.6 }}>
+          Sign-in turns on once you add your Supabase keys to <code>.env.local</code>. Until then the app runs on
+          sample data, and you can open it as any of the five people who share the estate.
+        </p>
+        <button style={btn("ink")} onClick={() => router.push("/demo")}>Choose who to be</button>
       </Shell>
     );
   }
@@ -93,6 +96,9 @@ export default function LoginForm({ demo }: { demo: boolean }) {
 
       <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "18px 0", color: C.dim, fontSize: 12 }}><span style={{ flex: 1, height: 1, background: "#E0E1DA" }} />or<span style={{ flex: 1, height: 1, background: "#E0E1DA" }} /></div>
       <button onClick={google} disabled={busy} style={btn("line")}>Continue with Google</button>
+      <p style={{ fontSize: 12.5, color: C.dim, marginTop: 14, textAlign: "center" }}>
+        Just looking? <a href="/demo" style={{ color: C.ink, fontWeight: 600 }}>Open a demonstration account</a>.
+      </p>
       {mode === "email" && (
         <p style={{ textAlign: "center", fontSize: 13, color: C.dim, marginTop: 18 }}>
           {signUp ? "Already have an account? " : "New to MKeja? "}

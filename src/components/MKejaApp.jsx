@@ -2,24 +2,27 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import {
-  Home, Wallet, Wrench, Droplets, Zap, Bell, Search, Check, Plus, Share2, ChevronRight,
-  ChevronDown, Sparkles, Receipt, CreditCard, User, Users, Building2, Store, Wifi, Trash2,
-  X, KeyRound, PawPrint, Package, Landmark, Smartphone, ShieldCheck, Download,
-  UserPlus, Truck, Car, Copy, Send, Phone, LayoutGrid, HandCoins, Heart, Star, Clock,
-  MessageSquare, Megaphone, Scale, FileText, BadgeCheck, Gavel, Handshake, Hammer, ClipboardList,
+  Home, Wallet, Wrench, Droplets, Zap, Bell, Search, Check, Plus, Share2, ChevronRight, ChevronDown,
+  Sparkles, Receipt, CreditCard, User, Users, Building2, Store, Wifi, Trash2, X, KeyRound, PawPrint,
+  Package, Landmark, Smartphone, ShieldCheck, Download, UserPlus, Truck, Copy, Send, Phone, LayoutGrid,
+  HandCoins, Heart, Star, Clock, MessageSquare, Megaphone, Scale, Handshake,
 } from "lucide-react";
 import { api } from "@/lib/api-client";
 import {
-  T, FONT, t, display, num, kes, fmt, short, cx, plural, Ctx, useApp, useIso, reduced, useMounted,
-  AnimNum, TONE, DOT, CAT, KIND,
-  Panel, PanelHead, Scene, Title, Chip, Btn, Seg, Lead, Item, Money, Bar, Figures, Strip, Timeline,
-  Steps, Ring, Spark, Switch, Field, Drop, Insight, Building, Skyline, Flow, QR, Needs, Product,
+  T, FONT, t, display, num, kes, fmt, short, cx, plural, Ctx, useApp, useIso, reduced, useMounted, AnimNum,
+  DOT, CAT, KIND, Panel, PanelHead, Scene, Title, Chip, Btn, Seg, Lead, Item, Money, Bar, Figures, Strip,
+  Timeline, Steps, Ring, Spark, Switch, Field, Drop, Insight, Building, Skyline, Flow, QR, Needs, Product,
   Ticker, OpsHead, StageDots, Sheet, CSS,
 } from "./mkeja/ui";
 import { TenantReports, OpsReports, CaretakerReports } from "./mkeja/incidents";
 import { TenantCaretaker, CaretakerMessages, CaretakerToday, CaretakerRepairs } from "./mkeja/caretaker";
 import { OpsSales } from "./mkeja/sales";
-import { InvoicePanel, PenaltyList, TenantBills } from "./mkeja/billing";
+import {
+  InvoicePanel, PenaltyList, TenantBills, RuleBook, OpsPenalties, DEMO_RULES, penaltiesFromDoc,
+} from "./mkeja/billing";
+import {
+  DEMO_INVOICE, DEMO_BILLS,
+} from "@/lib/demo-bill";
 
 /* ==========================================================================
    MKeja, "Lit windows" concept
@@ -91,6 +94,42 @@ const estate = (name, n, late, vacant, due) => {
   while (base.length < n) base.push("paid");
   return { name, units: base.map((_, i) => base[(i * 7) % n]) };
 };
+// What the owner sees on their own homes while the app runs on sample data.
+const DEMO_OWNER_PENALTIES = [
+  {
+    id: "op1", reason: "late_rent", label: "Late rent", status: "charged", amount: 1500, daysLate: 6,
+    note: "Late rent charge, 6 days late", resolution: null, when: "11 September", invoiceId: null, home: "A-12",
+    evidence: {
+      rule: { label: "Late rent charge", detail: DEMO_RULES[0].detail, mode: "per_day", graceDays: 3, amountKes: 500, capKes: 5000 },
+      facts: [
+        { label: "Bill", value: "September rent, A-12" },
+        { label: "Amount", value: "KES 48,000" },
+        { label: "Was due on", value: "05 Sep 2026" },
+        { label: "Paid on", value: "11 Sep 2026" },
+        { label: "Days late", value: "6" },
+      ],
+      computed: "3 days past the 3-day grace period × KES 500 a day",
+      raisedBy: "Automatic, from the estate late-payment rule", raisedOn: "11 Sep 2026",
+    },
+  },
+  {
+    id: "op2", reason: "waste", label: "Waste", status: "waived", amount: 1500, daysLate: null,
+    note: "Rubbish left outside the bin store", resolution: "The bags were the builders', not the tenant's.",
+    when: "2 August", invoiceId: null, home: "C-09",
+    evidence: {
+      rule: { label: "Waste left in common areas", detail: DEMO_RULES[4].detail, mode: "flat", graceDays: 0, amountKes: 1500, capKes: null },
+      facts: [{ label: "Where", value: "Outside the block C bin store" }, { label: "Date", value: "31 Jul 2026" }, { label: "Photos", value: "1, from the caretaker" }],
+      computed: "Waste left in common areas, a flat charge",
+      raisedBy: "The estate office", raisedOn: "02 Aug 2026",
+      waiver: { at: "05 Aug 2026", reason: "The bags were the builders', not the tenant's.", credited: false },
+    },
+  },
+];
+const DEMO_OWNER_REPORTS = [
+  { id: "or1", title: "Water pressure low on the top floor", kindLabel: "Water", status: "resolved", when: "14 September", home: "Riverside Villas, C-09", resolution: "The borehole pump was serviced on the 16th and pressure is back to normal." },
+  { id: "or2", title: "Gate motor grinding in the mornings", kindLabel: "Security", status: "investigating", when: "26 September", home: "Kilimani Heights, A-12", resolution: null },
+];
+
 const ESTATES = [estate("Kilimani Heights", 24, 3, 2, 3), estate("Riverside Villas", 12, 2, 1, 1), estate("Ngong View", 18, 3, 2, 2)];
 
 const RepairsScreen = () => {
@@ -173,7 +212,7 @@ const MarketScreen = () => {
         {mine.length ? `You have ${plural(mine.length, "item", "items")} for sale.` : "You're not selling anything yet."}
       </Title>
       {mine.length ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 k-stag">{mine.map((it) => <Product key={it.id} it={it} mine />)}</div>
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-4 k-stag">{mine.map((it) => <Product key={it.id} it={it} mine />)}</div>
       ) : (
         <Panel><p style={t(13.5, 400, T.dim)}>Add a photo and a price. Keja suggests a fair price from similar items sold nearby.</p></Panel>
       )}
@@ -193,11 +232,13 @@ const Account = ({ who }) => {
   const P = {
     tenant: ["Faith Adhiambo", "0712 345 678", "faith@example.com", "Kilimani Heights, B-04"],
     homeowner: ["Grace Njoroge", "0722 118 440", "grace@example.com", "Riverside Villas, C-05"],
+    caretaker: ["Musa Kariuki", "0725 118 904", "musa@example.com", "Kilimani Heights, staff"],
     buyer: ["John Mutua", "0745 998 001", "john@example.com", "Nairobi"],
   }[who];
   const docs = {
     tenant: [["Lease agreement", "Signed 1 March 2026", "ok"], ["National ID", "Checked", "ok"], ["KRA PIN", "Checked", "ok"]],
     homeowner: [["Title deed", "Checked", "ok"], ["National ID", "Checked", "ok"], ["Management agreement", "Needs your signature", "due"]],
+    caretaker: [["National ID", "Checked", "ok"], ["Police clearance", "Checked, valid to June 2027", "ok"], ["Estate staff contract", "Signed 4 January 2026", "ok"]],
     buyer: [["National ID", "Optional, speeds up delivery", "neutral"]],
   }[who];
   return (
@@ -216,7 +257,7 @@ const Account = ({ who }) => {
           <PanelHead title="Documents" note="Checked automatically when you upload them" />
           {docs.map(([a, b, tone], i) => <Item key={a} title={a} detail={b} last={i === docs.length - 1} right={<Chip tone={tone}>{tone === "ok" ? "Checked" : tone === "due" ? "To do" : "Optional"}</Chip>} />)}
         </Panel>
-        {who !== "buyer" && (
+        {who !== "buyer" && who !== "caretaker" && (
           <Panel>
             <PanelHead title="Household" note="People who can use this account" action={<Btn sm kind="line" icon={Plus} onClick={() => toast("Invite sent")}>Add a person</Btn>} />
             <Item title={who === "tenant" ? "Otieno Adhiambo" : "Paul Njoroge"} detail="Full access" last right={<ChevronRight size={16} color={T.faint} />} />
@@ -224,7 +265,10 @@ const Account = ({ who }) => {
         )}
         <Panel>
           <PanelHead title="Notifications" />
-          {[["remind", "Payment reminders", "Three days before anything is due"], ...(who === "tenant" ? [["arrive", "Visitor arrivals", "When someone you invited reaches the gate"]] : []), ["weekly", "Weekly summary", "A short email every Monday"]].map(([k, a, b], i, arr) => (
+          {[...(who === "caretaker"
+            ? [["remind", "Urgent reports", "An SMS the moment a resident marks something as urgent"], ["arrive", "New messages", "When a resident writes to you"]]
+            : [["remind", "Payment reminders", "Three days before anything is due"], ...(who === "tenant" ? [["arrive", "Visitor arrivals", "When someone you invited reaches the gate"]] : [])]),
+            ["weekly", "Weekly summary", "A short email every Monday"]].map(([k, a, b], i, arr) => (
             <Item key={k} title={a} detail={b} last={i === arr.length - 1} right={<Switch label={a} on={prefs[k]} onChange={(v) => setPrefs((p) => ({ ...p, [k]: v }))} />} />
           ))}
         </Panel>
@@ -285,52 +329,121 @@ TN.today = () => {
   );
 };
 TN.rent = () => {
-  const { rent, open } = useApp();
+  const { rent, open, live, penalties, disputePenalty } = useApp();
   const [method, setMethod] = useState("mpesa");
-  const detail = { mpesa: "We'll send a payment prompt to 0712 ••• 678.", bank: "Pay by Pesalink to Kilimani Heights Management, account ref B-04.", card: "Visa or Mastercard. A 2.5% card fee applies." }[method];
+  const [view, setView] = useState("now");
+  const bill = live?.tenant?.rent ?? null;
+  const bills = live ? (live.tenant?.bills ?? []) : DEMO_BILLS;
+  const rules = live ? (live.tenant?.rules ?? []) : DEMO_RULES;
+  const home = live?.tenant?.unit;
+  const lease = live?.tenant?.lease;
+  const invoiceId = bill?.invoiceId ?? null;
+  const owing = live ? rent : rent ? DEMO_INVOICE.totalKes : 0;
+  const charged = penalties.filter((p) => p.status === "charged" || p.status === "disputed");
+  const detail = {
+    mpesa: `We'll send a payment prompt to ${live?.me?.phone ?? "0712 ••• 678"}.`,
+    bank: `Pay by Pesalink to ${home ? `${home.estate} management` : "Kilimani Heights Management"}, account ref ${home?.code ?? "B-04"}.`,
+    card: "Visa or Mastercard. A 2.5% card fee applies.",
+  }[method];
+  const dueOn = bill?.dueOn ? new Date(bill.dueOn).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) : "the 5th";
+  const sub = home
+    ? `${home.estate}, unit ${home.code}.${lease ? ` Your lease runs to ${new Date(lease.endsOn).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}.` : ""}`
+    : "Kilimani Heights, unit B-04. Your lease runs from March 2026 to February 2027.";
+  const title = owing > 0
+    ? charged.length
+      ? `${fmt(owing)} due on ${dueOn}, including ${fmt(charged.reduce((a, p) => a + p.amount, 0))} in penalties.`
+      : `Rent is due on ${dueOn}.`
+    : "You're paid up.";
+
   return (
     <div className="space-y-6">
-      <Title sub="Kilimani Heights, unit B-04. Your lease runs from March 2026 to February 2027.">{rent > 0 ? "October rent is due on the 5th." : "You're paid up through October."}</Title>
-      <div className="grid lg:grid-cols-5 gap-6 items-start">
-        <Panel className="lg:col-span-3" pad={24}>
-          <div className="flex items-center gap-6 flex-wrap">
-            <Ring pct={rent > 0 ? 87 : 100} color={rent > 0 ? T.night : T.sage}>
-              <span style={display(26)}>{rent > 0 ? "4" : <Check size={28} color={T.sage} />}</span>
-              <span style={t(12, 500, T.dim)}>{rent > 0 ? "days left" : "Paid"}</span>
-            </Ring>
-            <div>
-              <div style={t(12.5, 500, T.dim)}>{rent > 0 ? "Amount due" : "Next rent"}</div>
-              <div className="mt-1"><Money v={rent || 45000} size={34} /></div>
-              <div style={t(12.5, 400, T.dim)} className="mt-1">{rent > 0 ? "Rent only. Water is billed separately." : "Due on 5 November"}</div>
+      <Title sub={sub}>{title}</Title>
+      <Seg label="View" value={view} onChange={setView} options={[
+        ["now", "This month"],
+        ["penalties", `Penalties${penalties.length ? ` (${penalties.length})` : ""}`],
+        ["history", "All bills"],
+        ["rules", "The rules"],
+      ]} />
+      <div key={view} className="k-page space-y-6">
+        {view === "now" && (
+          <>
+            <div className="grid lg:grid-cols-5 gap-6 items-start">
+              <Panel className="lg:col-span-3" pad={24}>
+                <div className="flex items-center gap-6 flex-wrap">
+                  <Ring pct={owing > 0 ? 87 : 100} color={owing > 0 ? T.night : T.sage}>
+                    <span style={display(26)}>{owing > 0 ? "4" : <Check size={28} color={T.sage} />}</span>
+                    <span style={t(12, 500, T.dim)}>{owing > 0 ? "days left" : "Paid"}</span>
+                  </Ring>
+                  <div>
+                    <div style={t(12.5, 500, T.dim)}>{owing > 0 ? "Amount due" : "Next rent"}</div>
+                    <div className="mt-1"><Money v={owing || lease?.rent || 45000} size={34} /></div>
+                    <div style={t(12.5, 400, T.dim)} className="mt-1">
+                      {owing > 0
+                        ? charged.length
+                          ? `Rent plus ${plural(charged.length, "penalty", "penalties")}. Water is billed separately.`
+                          : "Rent only. Water is billed separately."
+                        : `Due on ${dueOn}`}
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-6"><Seg label="Payment method" value={method} onChange={setMethod} options={[["mpesa", "M-Pesa"], ["bank", "Bank"], ["card", "Card"]]} /></div>
+                <p style={t(13, 400, T.dim)} className="mt-3">{detail}</p>
+                <div className="mt-5"><Btn full disabled={!owing} icon={Smartphone} onClick={() => open("pay", { amount: owing })}>{owing ? `Pay ${fmt(owing)}` : "Nothing to pay"}</Btn></div>
+              </Panel>
+              <Panel className="lg:col-span-2" pad={24}>
+                <PanelHead title="On-time record" note="6 of your last 7 payments were on time" />
+                <div className="grid gap-1.5" style={{ gridTemplateColumns: "repeat(12, 1fr)" }}>
+                  {[["M", "on"], ["A", "on"], ["M", "on"], ["J", "late"], ["J", "on"], ["A", "on"], ["S", "late"], ["O", owing ? "next" : "on"], ["N", "future"], ["D", "future"], ["J", "future"], ["F", "future"]].map(([m, sc], i) => (
+                    <div key={i} className="flex flex-col items-center gap-1">
+                      <span title={sc} className="k-pop" style={{ animationDelay: `${300 + i * 45}ms`, width: "100%", aspectRatio: "1", borderRadius: 6, background: sc === "on" ? T.sage : sc === "late" ? T.light : "transparent", boxShadow: sc === "next" ? `inset 0 0 0 1.5px ${T.night}` : sc === "future" ? `inset 0 0 0 1px ${T.line}` : "none" }} />
+                      <span style={t(10.5, 500, T.dim)}>{m}</span>
+                    </div>
+                  ))}
+                </div>
+                <p style={t(12.5, 400, T.dim)} className="mt-4">A late month is what brings a late-rent charge. Paying inside the grace period costs nothing.</p>
+                <div className="mt-5 flex justify-between" style={t(12.5, 500, T.dim)}><span>Lease</span><span style={t(12.5, 600, T.ink)}>Month 7 of 12</span></div>
+                <div className="mt-2"><Bar pct={58} /></div>
+              </Panel>
+            </div>
+            <InvoicePanel invoiceId={invoiceId} demoDoc={live ? null : (rent ? DEMO_INVOICE : null)} />
+          </>
+        )}
+        {view === "penalties" && (
+          <div className="grid lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7">
+              <PenaltyList items={penalties} note="Every charge on top of your rent, with the rule and the facts behind it"
+                onAct={(p, mode) => mode === "dispute" && disputePenalty(p)} />
+            </div>
+            <div className="lg:col-span-5 space-y-6">
+              <Panel pad={24}>
+                <PanelHead title="If a charge looks wrong" />
+                <p style={t(13.5, 400, T.ink2)}>Open it, tap &ldquo;This isn&apos;t right&rdquo; and say what actually happened. Add a photo or an M-Pesa receipt if you have one.</p>
+                <p style={t(13.5, 400, T.ink2)} className="mt-3">The estate office has to answer in writing. Whatever they decide, their reason is added to your invoice, so the record stays with the bill.</p>
+              </Panel>
+              <Panel pad={24}>
+                <PanelHead title="Where penalties come from" note="Only from a published rule, never from someone's judgement on the day" />
+                <Btn kind="line" icon={Scale} onClick={() => setView("rules")}>See the estate&apos;s rules</Btn>
+              </Panel>
             </div>
           </div>
-          <div className="mt-6"><Seg label="Payment method" value={method} onChange={setMethod} options={[["mpesa", "M-Pesa"], ["bank", "Bank"], ["card", "Card"]]} /></div>
-          <p style={t(13, 400, T.dim)} className="mt-3">{detail}</p>
-          <div className="mt-5"><Btn full disabled={!rent} icon={Smartphone} onClick={() => open("pay")}>{rent ? `Pay ${fmt(rent)}` : "Nothing to pay"}</Btn></div>
-        </Panel>
-        <Panel className="lg:col-span-2" pad={24}>
-          <PanelHead title="On-time record" note="6 of your last 7 payments were on time" />
-          <div className="grid gap-1.5" style={{ gridTemplateColumns: "repeat(12, 1fr)" }}>
-            {[["M", "on"], ["A", "on"], ["M", "on"], ["J", "late"], ["J", "on"], ["A", "on"], ["S", "on"], ["O", rent ? "next" : "on"], ["N", "future"], ["D", "future"], ["J", "future"], ["F", "future"]].map(([m, s], i) => (
-              <div key={i} className="flex flex-col items-center gap-1">
-                <span title={s} className="k-pop" style={{ animationDelay: `${300 + i * 45}ms`, width: "100%", aspectRatio: "1", borderRadius: 6, background: s === "on" ? T.sage : s === "late" ? T.light : "transparent", boxShadow: s === "next" ? `inset 0 0 0 1.5px ${T.night}` : s === "future" ? `inset 0 0 0 1px ${T.line}` : "none" }} />
-                <span style={t(10.5, 500, T.dim)}>{m}</span>
-              </div>
-            ))}
+        )}
+        {view === "history" && <TenantBills bills={bills} />}
+        {view === "rules" && (
+          <div className="grid lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7"><RuleBook rules={rules} /></div>
+            <Panel className="lg:col-span-5" pad={24}>
+              <PanelHead title="Your side of it" />
+              <p style={t(13.5, 400, T.ink2)}>A charge saves a copy of the rule as it stood the day it was made. If the AGM changes a rule afterwards, your old invoice still shows the wording you were held to.</p>
+              <p style={t(13.5, 400, T.ink2)} className="mt-3">Late rent and late service charge are worked out by the nightly job from the same rules, not by hand.</p>
+            </Panel>
           </div>
-          <div className="mt-6 flex justify-between" style={t(12.5, 500, T.dim)}><span>Lease</span><span style={t(12.5, 600, T.ink)}>Month 7 of 12</span></div>
-          <div className="mt-2"><Bar pct={58} /></div>
-        </Panel>
+        )}
       </div>
-      <Panel>
-        <PanelHead title="Payment history" action={<Btn sm kind="line" icon={Download}>Receipts</Btn>} />
-        {[["September rent", "Paid 1 September by M-Pesa", 45000], ["August rent", "Paid 3 August by M-Pesa", 45000], ["Water", "Paid 28 August by M-Pesa", 1800]].map(([a, b, v], i) => (
-          <Item key={a} lead={<Lead icon={Check} tone="ok" />} title={a} detail={b} last={i === 2} right={<span style={{ ...t(13.5, 600, T.ink), ...num }}>{fmt(v)}</span>} />
-        ))}
-      </Panel>
     </div>
   );
 };
+TN.report = TenantReports;
+TN.caretaker = TenantCaretaker;
 TN.visitors = () => {
   const { passes, setPasses, gate, admit, gateLog, open, toast, live, fail } = useApp();
   const waiting = gate.filter((g) => g.status === "waiting");
@@ -694,6 +807,65 @@ HO.payments = () => {
             {[[Smartphone, "M-Pesa", "0722 ••• 440", true], [Landmark, "Bank, Pesalink", "Equity ••• 2231"], [CreditCard, "Card", "Visa ••• 8810"]].map(([I, a, b, def], i) => (
               <Item key={a} lead={<Lead icon={I} />} title={a} detail={b} last={i === 2} right={def && <Chip tone="ok">Default</Chip>} />
             ))}
+          </Panel>
+        </div>
+      </div>
+    </div>
+  );
+};
+/* What an owner needs to know about the people in their homes: what they were
+   charged on top of rent, and what they have reported to the estate. Owners can
+   see a penalty and its evidence, but only the estate office can charge or
+   waive one, so there is nothing to act on here. */
+HO.tenants = () => {
+  const { live, units } = useApp();
+  const penalties = live ? (live.homeowner?.penalties ?? []) : DEMO_OWNER_PENALTIES;
+  const reports = live ? (live.homeowner?.incidents ?? []) : DEMO_OWNER_REPORTS;
+  const openReports = reports.filter((r) => r.status !== "resolved" && r.status !== "dismissed");
+  const charged = penalties.filter((p) => p.status !== "waived");
+  const let_ = units.filter((u) => u.status === "occupied");
+  return (
+    <div className="space-y-6">
+      <Title sub="Everything the estate has charged or answered on your homes. Charging and waiving is the estate office's job, so this is a record, not a lever.">
+        {charged.length
+          ? `${fmt(charged.reduce((a, p) => a + p.amount, 0))} in penalties across your homes.`
+          : "No penalties on any of your homes."}
+      </Title>
+      <Figures items={[
+        ["Homes let", `${let_.length} of ${units.length}`],
+        ["Penalties charged", String(charged.length), charged.length ? "this year" : "none", charged.length ? "bad" : "ok"],
+        ["Disputed", String(penalties.filter((p) => p.status === "disputed").length), "awaiting the office"],
+        ["Reports open", String(openReports.length), openReports.length ? "with the estate" : "all answered", openReports.length ? "due" : "ok"],
+      ]} />
+      <div className="grid lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-7">
+          <PenaltyList items={penalties} staff title="Penalties on your homes"
+            note="Each one shows the rule it came from and the facts behind it"
+            empty="Nothing has been charged on top of rent in any of your homes." />
+        </div>
+        <div className="lg:col-span-5 space-y-6">
+          <Panel pad={0} style={{ overflow: "hidden" }}>
+            <div className="px-5 pt-4 pb-1"><PanelHead title="What your tenants have reported" note="Noise, parking, security and the rest" /></div>
+            {reports.length === 0 && <p className="px-5 pb-5" style={t(13.5, 400, T.dim)}>Nothing reported from your homes.</p>}
+            {reports.map((r, i) => (
+              <div key={r.id} className="px-5 py-3.5" style={{ borderTop: `1px solid ${T.line}` }}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div style={t(13.5, 600, T.ink)} className="truncate">{r.title}</div>
+                    <div style={t(12, 400, T.dim)}>{r.kindLabel}{r.home ? ` · ${r.home}` : ""} · {r.when}</div>
+                  </div>
+                  <Chip tone={r.status === "resolved" ? "ok" : r.status === "dismissed" ? "neutral" : "due"}>
+                    {r.status === "resolved" ? "Resolved" : r.status === "dismissed" ? "Closed" : "Open"}
+                  </Chip>
+                </div>
+                {r.resolution && <p style={t(12.5, 400, T.ink2)} className="mt-1.5">{r.resolution}</p>}
+              </div>
+            ))}
+          </Panel>
+          <Panel pad={24}>
+            <PanelHead title="Why this matters to you" />
+            <Insight>A tenant who is charged a penalty they cannot follow disputes it, and a disputed month is a month the rent lands late. Clear evidence is collection, not paperwork.</Insight>
+            <Insight last>Repeated reports about one home are the earliest sign a lease is going wrong, well before the rent does.</Insight>
           </Panel>
         </div>
       </div>
@@ -1134,6 +1306,20 @@ IH.estates = () => {
   );
 };
 
+IH.sales = OpsSales;
+IH.penalties = OpsPenalties;
+IH.reports = OpsReports;
+
+/* ============================================================== CARETAKER */
+/* The caretaker's four screens. No money, no leases, no sales: the estate
+   office keeps those. What is here is the people side of one estate. */
+const CT = {};
+CT.today = CaretakerToday;
+CT.reports = CaretakerReports;
+CT.messages = CaretakerMessages;
+CT.fix = CaretakerRepairs;
+CT.account = () => <Account who="caretaker" />;
+
 /* ================================================================= BUYER */
 const BY = {};
 const STOP = ["in", "for", "the", "and", "near", "with", "a", "an", "some", "need"];
@@ -1157,7 +1343,7 @@ BY.shop = () => {
       </Scene>
       <Seg label="Category" value={cat} onChange={setCat} options={[["all", "Everything"], ...Object.entries(CAT).map(([k, v]) => [k, v.label])]} />
       {shown.length ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 k-stag">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-4 k-stag">
           {shown.map((it) => <Product key={it.id} it={it} onOpen={() => go("item", { id: it.id })} onBuy={() => open("pay", { amount: it.p, what: it.t, to: it.seller, kind: "order", order: it })} />)}
         </div>
       ) : (
@@ -1234,6 +1420,11 @@ const ASK = {
     { q: "Who is likely to fall behind?", a: "A-11 is already two months behind. D-07 has paid late 3 times this year and is the next most likely.", act: { label: "See overview", to: "today" } },
     { q: "Summarise collections", a: "KES 1.24M collected, 87% of expected, with 5 days left. 3 M-Pesa payments still need matching to a home.", act: { label: "Open finance", to: "money" } },
     { q: "Which empty home can we fill fastest?", a: "B-09 has an offer out to Lilian Chebet, who scores 91. D-12 has Amina Hassan at 88 waiting for screening.", act: { label: "Open leasing", to: "leasing" } },
+  ],
+  caretaker: [
+    { q: "What needs me this morning?", a: "Three reports are open at Kilimani Heights: a stairwell light that's been out four days, noise from B-07, and an unregistered dog in A-03. Two residents are waiting on a reply.", act: { label: "Open reports", to: "reports" } },
+    { q: "Who is waiting on a reply?", a: "Brian Otieno asked about the gate B light five hours ago and marked it urgent. Faith Adhiambo asked about a second parking bay on Monday.", act: { label: "Answer them", to: "messages" } },
+    { q: "Which repairs are unassigned?", a: "The gate motor noise has had nobody assigned for three days. Everything else has a fundi on it.", act: { label: "Open repairs", to: "fix" } },
   ],
   buyer: [
     { q: "A sofa under 20k near Kilimani", a: "One match: a 3-seater in Kileleshwa for KES 16,500. There's also a 5-seater in Kilimani for KES 22,000, a little over budget.", act: { label: "See sofas", to: "shop" } },
@@ -1486,19 +1677,84 @@ const PetModal = ({ close }) => {
     </Sheet>
   );
 };
+/* The tenant's answer to a charge. It has to be written down, because the
+   estate's reply is written down too and both end up on the invoice. */
+const DisputeModal = ({ data, close }) => {
+  const { toast, live, fail, onPenaltyAnswered } = useApp();
+  const p = data.penalty;
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    setBusy(true);
+    if (live) {
+      try { await api.penaltyAction(p.id, "dispute", reason.trim()); } catch (e) { setBusy(false); fail(e); return; }
+    }
+    setBusy(false);
+    onPenaltyAnswered(p.id, "disputed", reason.trim());
+    close();
+    toast("Sent to the estate office");
+  };
+  return (
+    <Sheet title="This isn't right" onClose={close}>
+      <div className="space-y-4">
+        <div className="p-4" style={{ background: T.murramSoft, borderRadius: 18 }}>
+          <div style={t(12.5, 500, T.dim)}>{p.label}</div>
+          <div style={t(14, 600, T.ink)} className="mt-0.5">{p.note || p.label}</div>
+          <div className="mt-1"><Money v={p.amount} size={24} /></div>
+        </div>
+        {p.evidence?.computed && <p style={t(12.5, 400, T.dim)}>The office worked this out as: {p.evidence.computed}</p>}
+        <Field label="What actually happened?" area value={reason} onChange={setReason}
+          placeholder="The rent left my account on the 4th. The M-Pesa receipt is SJK4X2L9QA." />
+        <div className="grid grid-cols-3 gap-3"><Drop label="Photo" /><Drop label="Receipt" /><Drop label="Screenshot" /></div>
+        <p style={t(12.5, 400, T.dim)}>
+          The office has to answer in writing. Whatever they decide, their reason is added to your invoice next to this charge.
+        </p>
+        <Btn full disabled={reason.trim().length < 10 || busy} onClick={send}>{busy ? "Sending…" : "Send to the estate office"}</Btn>
+      </div>
+    </Sheet>
+  );
+};
 const Modals = () => {
   const { modal, close } = useApp();
   if (!modal) return null;
-  const P = { pay: PayModal, invite: InviteModal, list: ListModal, unit: UnitModal, pet: PetModal }[modal.type];
+  const P = { pay: PayModal, invite: InviteModal, list: ListModal, unit: UnitModal, pet: PetModal, dispute: DisputeModal }[modal.type];
   return P ? <P data={modal.data || {}} close={close} key={modal.type + JSON.stringify(modal.data || {})} /> : null;
 };
 
 /* ================================================================ SHELL */
 const ROLES = {
-  tenant: { name: "Tenant", person: "Faith Adhiambo", me: "Faith A.", pulse: "All calm at B-04. A guest is expected at 2 PM.", screens: TN, nav: [["today", "Today", Home], ["rent", "Rent", Wallet], ["visitors", "Visitors", UserPlus], ["fix", "Repairs", Wrench], ["services", "Services", PawPrint], ["market", "Sell", Store], ["account", "Account", User]] },
-  homeowner: { name: "Homeowner", person: "Grace Njoroge", me: "Grace N.", pulse: "2 of 3 rentals let. Service charge due 5 October.", screens: HO, nav: [["today", "Today", Home], ["portfolio", "Portfolio", Building2], ["charges", "Service charge", Receipt], ["payments", "Payments", CreditCard], ["fix", "Repairs", Wrench], ["meters", "Utilities", Droplets], ["market", "Sell", Store], ["account", "Account", User]] },
-  ihs: { name: "IHS operator", person: "MKeja Ops", me: "Ops", pulse: "Collections at 87%. 8 homes behind on rent.", screens: IH, nav: [["today", "Overview", LayoutGrid], ["money", "Finance", HandCoins], ["leasing", "Leasing", KeyRound], ["estates", "Estates", Building2]] },
-  buyer: { name: "Shopper", person: "John Mutua", me: "John M.", pulse: "3 new items listed near Kilimani today.", screens: BY, nav: [["shop", "Shop", Store], ["item", "Item", Package], ["orders", "Orders", Truck], ["account", "Account", User]] },
+  tenant: {
+    name: "Tenant", person: "Faith Adhiambo", me: "Faith A.",
+    pulse: "All calm at B-04. A guest is expected at 2 PM.", screens: TN,
+    nav: [["today", "Today", Home], ["rent", "Rent", Wallet], ["report", "Report", Megaphone],
+      ["caretaker", "Caretaker", MessageSquare], ["visitors", "Visitors", UserPlus], ["fix", "Repairs", Wrench],
+      ["services", "Services", PawPrint], ["market", "Sell", Store], ["account", "Account", User]],
+  },
+  homeowner: {
+    name: "Homeowner", person: "Grace Njoroge", me: "Grace N.",
+    pulse: "2 of 3 rentals let. Service charge due 5 October.", screens: HO,
+    nav: [["today", "Today", Home], ["portfolio", "Portfolio", Building2], ["charges", "Service charge", Receipt],
+      ["payments", "Payments", CreditCard], ["tenants", "Tenants", Users], ["fix", "Repairs", Wrench],
+      ["meters", "Utilities", Droplets], ["market", "Sell", Store], ["account", "Account", User]],
+  },
+  ihs: {
+    name: "IHS operator", person: "MKeja Ops", me: "Ops",
+    pulse: "Collections at 87%. 8 homes behind on rent.", screens: IH,
+    nav: [["today", "Overview", LayoutGrid], ["money", "Finance", HandCoins], ["sales", "Sales", Handshake],
+      ["leasing", "Leasing", KeyRound], ["penalties", "Penalties", Scale], ["reports", "Reports", Megaphone],
+      ["estates", "Estates", Building2]],
+  },
+  caretaker: {
+    name: "Caretaker", person: "Musa Kariuki", me: "Musa K.",
+    pulse: "3 reports open at Kilimani Heights. 2 residents waiting.", screens: CT,
+    nav: [["today", "Today", Home], ["reports", "Reports", Megaphone], ["messages", "Messages", MessageSquare],
+      ["fix", "Repairs", Wrench], ["account", "Account", User]],
+  },
+  buyer: {
+    name: "Shopper", person: "John Mutua", me: "John M.",
+    pulse: "3 new items listed near Kilimani today.", screens: BY,
+    nav: [["shop", "Shop", Store], ["item", "Item", Package], ["orders", "Orders", Truck], ["account", "Account", User]],
+  },
 };
 const Mark = () => (
   <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
@@ -1508,8 +1764,40 @@ const Mark = () => (
   </svg>
 );
 const RoleMenu = () => {
-  const { role, setRole, live } = useApp();
+  const { role, setRole, live, locked, demoPerson } = useApp();
   const [o, setO] = useState(false);
+  // Each person has their own page. When you are on it there is nothing to
+  // switch to, so the menu becomes a way out instead.
+  const choices = Object.entries(ROLES).filter(([k]) => (live ? live.roles.includes(k) : true));
+  if (locked) {
+    return (
+      <div className="relative">
+        <button onClick={() => setO(!o)} aria-expanded={o} aria-haspopup="menu" className="k-btn flex items-center gap-2 pl-3 pr-2.5 py-2" style={{ background: T.paper, borderRadius: 999 }}>
+          <span style={t(12.5, 600, T.ink)}>{ROLES[role].name}</span><ChevronDown size={15} color={T.dim} />
+        </button>
+        {o && (
+          <>
+            <div className="fixed inset-0 z-40" onClick={() => setO(false)} />
+            <div role="menu" className="absolute right-0 mt-2 z-50 p-1.5 k-rise" style={{ width: 262, maxWidth: "calc(100vw - 24px)", background: T.paper, borderRadius: 18, boxShadow: "0 18px 40px -16px rgba(20,21,40,.35)" }}>
+              <div className="px-3 pt-2 pb-2">
+                <div style={t(13.5, 600, T.ink)}>{live ? live.me.name : demoPerson?.name ?? ROLES[role].person}</div>
+                <div style={t(12, 400, T.dim)}>{ROLES[role].name}{demoPerson?.where ? ` · ${demoPerson.where}` : ""}</div>
+              </div>
+              <a href="/demo" role="menuitem" className="k-btn block px-3 py-2.5" style={{ borderRadius: 12, ...t(13.5, 600, T.ink) }}>Switch person</a>
+              {live ? (
+                <form action="/auth/signout" method="post" className="mt-1 pt-1" style={{ borderTop: `1px solid ${T.line}` }}>
+                  <button type="submit" className="k-btn w-full text-left px-3 py-2.5" style={{ borderRadius: 12, ...t(13.5, 600, T.murram) }}>Sign out</button>
+                </form>
+              ) : (
+                <button onClick={() => { api.demoSignOut().catch(() => {}); window.location.href = "/demo"; }}
+                  className="k-btn w-full text-left px-3 py-2.5 mt-1 pt-1" style={{ borderTop: `1px solid ${T.line}`, borderRadius: 12, ...t(13.5, 600, T.murram) }}>Leave the demo</button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="relative">
       <button onClick={() => setO(!o)} aria-expanded={o} aria-haspopup="menu" className="k-btn flex items-center gap-2 pl-3 pr-2.5 py-2" style={{ background: T.paper, borderRadius: 999 }}>
@@ -1571,11 +1859,28 @@ const Dock = () => {
     </nav>
   );
 };
-/** @param {{ initial?: { demo?: boolean } & Record<string, any> | null }} props */
-export default function MKejaApp({ initial = null }) {
+/**
+ * @param {{
+ *   initial?: { demo?: boolean } & Record<string, any> | null,
+ *   lockRole?: string | null,
+ *   person?: { name: string, where?: string, roleName?: string } | null,
+ *   initialScreen?: string | null,
+ * }} props
+ *
+ * `lockRole` is what makes each person's page their own: the screens, the dock
+ * and the header all belong to that one role, and the role menu stops being a
+ * switcher. Without it the app behaves as before, with every role in one place.
+ */
+export default function MKejaApp({ initial = null, lockRole = null, person = null, initialScreen = null }) {
   const live = initial && !initial.demo ? initial : null;
-  const [role, setRoleRaw] = useState(live?.role ?? "tenant");
-  const [nav, setNav] = useState({ screen: "today", params: {} });
+  const [role, setRoleRaw] = useState(lockRole ?? live?.role ?? "tenant");
+  // A screen in the URL makes a page shareable: /app/operator?screen=sales opens
+  // the sales book. Anything that isn't one of this role's screens is ignored.
+  const startRole = lockRole ?? live?.role ?? "tenant";
+  const [nav, setNav] = useState({
+    screen: ROLES[startRole]?.nav.some(([k]) => k === initialScreen) ? initialScreen : ROLES[startRole]?.nav[0][0] ?? "today",
+    params: {},
+  });
   const [modal, setModal] = useState(null);
   const [ask, setAskRaw] = useState(false);
   const [toasts, setToasts] = useState([]);
@@ -1587,6 +1892,9 @@ export default function MKejaApp({ initial = null }) {
   const [gateLog, setGateLog] = useState(live ? (live.tenant?.gateLog ?? []) : LOG0);
   const [units, setUnits] = useState(live ? (live.homeowner?.units ?? []) : UNITS0);
   const [orders, setOrders] = useState(live ? live.orders : ORDERS0);
+  const [penalties, setPenalties] = useState(
+    live ? (live.tenant?.penalties ?? []) : penaltiesFromDoc(DEMO_INVOICE),
+  );
 
   useEffect(() => {
     const l = document.createElement("link");
@@ -1602,7 +1910,7 @@ export default function MKejaApp({ initial = null }) {
     setTimeout(() => setAskRaw((a) => (a === "closing" ? false : a)), 200);
   };
   const go = (screen, params = {}) => { setNav({ screen, params }); if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: reduced() ? "auto" : "smooth" }); };
-  const setRole = (r) => { setRoleRaw(r); setNav({ screen: ROLES[r].nav[0][0], params: {} }); setAsk(false); };
+  const setRole = (r) => { if (lockRole) return; setRoleRaw(r); setNav({ screen: ROLES[r].nav[0][0], params: {} }); setAsk(false); };
   const toast = (text, kind = "ok") => {
     if (!text) return;
     const id = Math.random();
@@ -1632,17 +1940,25 @@ export default function MKejaApp({ initial = null }) {
       if (live && u?.uid) api.listUnit(u.uid).catch((e) => toast(e.message, "error"));
     }, addUnit: (u) => setUnits((s) => [...s, u]),
     orders, addOrder: (it, p) => it && setOrders((s) => [{ id: 1025 + s.length, t: it.t, p, at: 0, note: "The seller has been told" }, ...s]),
+    locked: !!lockRole, demoPerson: person,
+    // The home a resident's reports, messages and repairs are filed against.
+    unitId: live?.tenant?.unit?.id ?? live?.homeowner?.units?.[0]?.uid ?? null,
+    penalties,
+    disputePenalty: (p) => setModal({ type: "dispute", data: { penalty: p } }),
+    onPenaltyAnswered: (id, status, reason) => setPenalties((sp) => sp.map((x) => (x.id === id
+      ? { ...x, status, evidence: { ...x.evidence, dispute: { at: "Today", reason } } }
+      : x))),
   };
   const Screen = r.screens[nav.screen] || r.screens[r.nav[0][0]];
 
   return (
     <Ctx.Provider value={store}>
       <style>{CSS}</style>
-      <div style={{ background: T.stone, minHeight: "100vh", fontFamily: FONT, color: T.ink2 }}>
-        <header className="flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-10 pt-5">
+      <div className="k-app" style={{ background: T.stone, minHeight: "100vh", fontFamily: FONT, color: T.ink2 }}>
+        <header className="k-wrap flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-10 2xl:px-6 pt-5">
           <div className="flex items-center gap-2.5"><Mark /><span style={t(18, 600, T.ink, { letterSpacing: "-0.02em" })}>MKeja</span></div>
           <div className="hidden md:flex items-center gap-2.5 px-4 py-2" style={{ background: T.paper, borderRadius: 999 }}>
-            <span className="k-pulse" style={{ width: 8, height: 8, borderRadius: 999, background: T.sage }} /><span style={t(12.5, 500, T.ink2)}>{live ? `Signed in as ${live.me.name}` : r.pulse}</span>
+            <span className="k-pulse" style={{ width: 8, height: 8, borderRadius: 999, background: T.sage }} /><span style={t(12.5, 500, T.ink2)}>{live ? `Signed in as ${live.me.name}` : lockRole ? `${person?.name ?? r.person}, ${r.name.toLowerCase()}` : r.pulse}</span>
           </div>
           <div className="flex items-center gap-2">
             <RoleMenu />
@@ -1651,9 +1967,9 @@ export default function MKejaApp({ initial = null }) {
             </button>
           </div>
         </header>
-        <p className="md:hidden px-4 pt-3 flex items-center gap-2" style={t(12.5, 500, T.ink2)}><span style={{ width: 7, height: 7, borderRadius: 999, background: T.sage }} />{live ? `Signed in as ${live.me.name}` : r.pulse}</p>
-        <main className="px-4 sm:px-6 lg:px-10 pt-6" style={{ paddingBottom: 120 }}>
-          <div className="mx-auto k-screen" style={{ maxWidth: 1180 }} key={role + nav.screen + JSON.stringify(nav.params)}>
+        <p className="k-wrap md:hidden px-4 pt-3 flex items-center gap-2" style={t(12.5, 500, T.ink2)}><span style={{ width: 7, height: 7, borderRadius: 999, background: T.sage }} />{live ? `Signed in as ${live.me.name}` : lockRole ? `${person?.name ?? r.person}, ${r.name.toLowerCase()}` : r.pulse}</p>
+        <main className="k-main px-4 sm:px-6 lg:px-10 2xl:px-6 pt-6">
+          <div className="k-wrap k-screen" key={role + nav.screen + JSON.stringify(nav.params)}>
             <Screen />
           </div>
         </main>

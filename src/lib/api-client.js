@@ -39,6 +39,33 @@ export const api = {
   createOrder: (listingId, delivery) => call("/api/orders", { method: "POST", body: { listingId, delivery } }),
   advanceApplication: (id) => call(`/api/applications/${id}/advance`, { method: "POST" }),
   ask: (message, role) => call("/api/keja", { method: "POST", body: { message, role } }),
+
+  /* ---------------------------------------------------------------- bills */
+  invoice: (id) => call(`/api/invoices/${id}`),
+  raisePenalty: (penalty) => call("/api/penalties", { method: "POST", body: penalty }),
+  /** `action` is one of "waive", "dispute" or "uphold". The server checks who may do which. */
+  penaltyAction: (id, action, reason) => call(`/api/penalties/${id}`, { method: "PATCH", body: { action, reason } }),
+
+  /* ------------------------------------------------------------ incidents */
+  reportIncident: (incident) => call("/api/incidents", { method: "POST", body: incident }),
+  setIncidentStatus: (id, status, note) => call(`/api/incidents/${id}`, { method: "PATCH", body: { status, note } }),
+  addIncidentNote: (id, body, internal = false) => call(`/api/incidents/${id}/updates`, { method: "POST", body: { body, internal } }),
+
+  /* ------------------------------------------------------------ caretaker */
+  openThread: (thread) => call("/api/caretaker/threads", { method: "POST", body: thread }),
+  postMessage: (id, body) => call(`/api/caretaker/threads/${id}`, { method: "POST", body: { body } }),
+  closeThread: (id) => call(`/api/caretaker/threads/${id}`, { method: "DELETE" }),
+
+  /* ---------------------------------------------------------------- sales */
+  addProperty: (property) => call("/api/sales/properties", { method: "POST", body: property }),
+  createDeal: (deal) => call("/api/sales/deals", { method: "POST", body: deal }),
+  /** `action` is "advance" or "cancel"; a cancellation needs a reason. */
+  dealAction: (id, action, reason) => call(`/api/sales/deals/${id}`, { method: "PATCH", body: action === "cancel" ? { action, reason } : { action, note: reason } }),
+  raiseDealBill: (id, kind, amountKes) => call(`/api/sales/deals/${id}/bill`, { method: "POST", body: amountKes ? { kind, amountKes } : { kind } }),
+
+  /* ----------------------------------------------------------------- demo */
+  demoSignIn: (key) => call("/api/demo/session", { method: "POST", body: { key } }),
+  demoSignOut: () => call("/api/demo/session", { method: "DELETE" }),
   /** Runs an action the server attached to a work-queue item. */
   run: (spec) => call(spec.path, { method: spec.method || "POST", body: spec.body }),
 };

@@ -4,10 +4,31 @@ MKeja handles money, home access and personal data. This is how each risk is han
 
 ## Data access
 
-- Row-level security is on for every table. Tenants see their own home, bills and passes. Homeowners see the units they own and those tenants' names. Operators see the estates of their own company. Outsiders and anonymous visitors see only live marketplace listings.
+- Row-level security is on for every table. Tenants see their own home, bills and passes. Homeowners see the units they own and those tenants' names. Operators see the estates of their own company. Caretakers see the homes, reports, messages, repairs and gate log of the estates they are posted to, and nothing about money, leases or sales. Outsiders and anonymous visitors see only live marketplace listings.
 - People can edit only their name and phone. Roles and company membership are protected by column privileges, so a signed-in user cannot promote themselves. This was tested against PostgreSQL.
-- Anything that changes status or money runs through `SECURITY DEFINER` functions that check the caller. Examples: listing a unit, deciding at the gate, advancing repairs, creating orders and matching payments.
+- Anything that changes status or money runs through `SECURITY DEFINER` functions that check the caller. Examples: listing a unit, deciding at the gate, advancing repairs, creating orders, matching payments, charging and waiving penalties, moving a sale on and posting to a resident's conversation.
 - The service-role key (`SUPABASE_SECRET_KEY`) is imported only by server files marked `server-only`. The server uses it for verified payment results, the daily job and seeding, and nothing else.
+
+## Penalties
+
+- A penalty can only come from a rule in `penalty_rules`, and the charge saves a copy of that rule as it stood, so changing a rule later never rewrites an old charge.
+- Every penalty carries its evidence: the facts the office checked, the arithmetic, and the invoices or reports it came from. The tenant reads the same record on their invoice as the office wrote. `raise_penalty` refuses a charge with no amount and no rule.
+- Only an operator can charge, waive or uphold. Only the person charged can dispute, and a dispute needs a written reason. Waiving needs a written reason too, because the tenant sees it.
+- Late rent and late service charge are applied by `apply_late_penalties()` from the nightly job, running as the service role. Execute is revoked from `authenticated`, so nobody can charge a month of penalties by calling an API.
+- A penalty joins the home's open bill as an `invoice_lines` row; a trigger keeps `invoices.amount_kes` equal to the sum of its lines, so a total can never drift from what it is made of. Waiving a penalty on a bill that was already paid issues a credit line on the next bill rather than silently rewriting history.
+
+## Reports and messages
+
+- A resident can only report something for a home they rent or own, and the estate is taken from that home rather than from the request.
+- "Don't show my name" hides the reporter from the estate screens. It is pseudonymity, not anonymity: the office can still identify the reporter in the database, which is what lets them answer, and what a harassment report needs. Say so in your privacy notice.
+- Staff notes can be marked internal and the reporter's policy does not return them. Closing a report needs a written reason, which the resident sees.
+- Only the operator can dismiss a report with no action; a caretaker can acknowledge, investigate and resolve.
+
+## Sales
+
+- Booking fees, deposits and balances are ordinary invoices with a `deal_id`, so they go through the same M-Pesa, eTIMS and matching paths as rent, with the same protections.
+- The two paid stages of a deal are not clickable. `advance_deal` refuses `booking_paid` or `deposit_paid` until a paid invoice of that kind exists, and refuses `completed` until the full price is in, so the pipeline can never claim money that never arrived.
+- `raise_deal_invoice` refuses to bill more than the agreed price, or to raise the same bill twice. Cancelling a deal voids its unpaid bills and puts the property back on the market.
 
 ## Payments
 
@@ -40,7 +61,8 @@ MKeja handles money, home access and personal data. This is how each risk is han
 
 ## Before launch
 
-- **Kenya Data Protection Act 2019:** register with the Office of the Data Protection Commissioner, publish a privacy notice, and set retention periods for IDs, payslips and gate logs. Documents are stored in a private bucket under each person's own folder.
+- **Kenya Data Protection Act 2019:** register with the Office of the Data Protection Commissioner, publish a privacy notice, and set retention periods for IDs, payslips, gate logs, incident reports and caretaker conversations. Documents and incident photos are stored in private buckets under each person's own folder; estate staff can read the whole `evidence` bucket, which your notice should say.
+- **The /demo page:** `/demo` signs in as one of the seeded accounts. It grants nothing on its own, but if `NEXT_PUBLIC_DEMO_PASSWORD` is set the cards sign in with one tap, so leave it unset on anything reachable from the internet, and do not seed demonstration accounts into a database that holds real people.
 - **Rate limiting:** move it to Redis if you run more than one server instance.
 - **Operational hygiene:** turn on Supabase point-in-time recovery, rotate the M-Pesa and Supabase secrets, and keep `MPESA_CALLBACK_SECRET` out of logs.
 - **Penetration test:** get one done, focused on the payment callbacks and the gate endpoints.

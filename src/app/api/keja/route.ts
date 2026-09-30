@@ -20,6 +20,7 @@ export const POST = handler(async (req) => {
     ...(role === "tenant" && { home: data.tenant }),
     ...(role === "homeowner" && { rentals: data.homeowner }),
     ...(role === "ihs" && { operations: data.ops && { summary: data.ops.summary, queue: data.ops.queue.map((q) => ({ type: q.type, title: q.title, sub: q.sub })), unmatchedPayments: data.ops.unmatched.length, applications: data.ops.applications } }),
+    ...(role === "caretaker" && { estate: data.caretaker }),
     ...(role === "buyer" && { listings: data.listings.filter((l) => !l.mine).slice(0, 40), orders: data.orders }),
   };
   try {

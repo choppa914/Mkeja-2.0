@@ -9,14 +9,15 @@ let client: Anthropic | null = null;
 const ai = () => (client ??= new Anthropic({ apiKey: serverEnv("ANTHROPIC_API_KEY") }));
 const model = () => process.env.KEJA_MODEL || "claude-sonnet-5";
 
-export type UiRole = "tenant" | "homeowner" | "ihs" | "buyer";
+export type UiRole = "tenant" | "homeowner" | "ihs" | "caretaker" | "buyer";
 const SCREENS: Record<UiRole, string[]> = {
-  tenant: ["today", "rent", "visitors", "fix", "services", "market", "account"],
-  homeowner: ["today", "portfolio", "charges", "payments", "fix", "meters", "market", "account"],
-  ihs: ["today", "money", "leasing", "estates"],
+  tenant: ["today", "rent", "report", "caretaker", "visitors", "fix", "services", "market", "account"],
+  homeowner: ["today", "portfolio", "charges", "payments", "tenants", "fix", "meters", "market", "account"],
+  ihs: ["today", "money", "sales", "leasing", "penalties", "reports", "estates"],
+  caretaker: ["today", "reports", "messages", "fix", "account"],
   buyer: ["shop", "orders", "account"],
 };
-const MODALS = ["pay", "invite", "list", "unit", "pet"];
+const MODALS = ["pay", "invite", "list", "unit", "pet", "dispute"];
 
 const replySchema = z.object({
   text: z.string().min(1).max(1200),
@@ -25,7 +26,7 @@ const replySchema = z.object({
 export type KejaReply = z.infer<typeof replySchema>;
 
 const SYSTEM = [
-  "You are Keja, the assistant inside MKeja, a Kenyan app for tenants, homeowners, estate operators and people buying second-hand household items.",
+  "You are Keja, the assistant inside MKeja, a Kenyan app for tenants, homeowners, estate operators, estate caretakers and people buying second-hand household items.",
   "Answer only from the facts in <home_data>. If the answer isn't there, say you don't have that information and point to the part of the app where they can check.",
   "Write one to three short, plain sentences. Use sentence case, Kenyan shillings written like KES 45,000, and no emojis.",
   "Offer an action button only when it takes the person straight to what they asked about.",

@@ -15,13 +15,12 @@
 
 import React, { useState, useEffect } from "react";
 import {
-  Scale, FileText, Download, Printer, Check, X, ChevronDown, Camera, Sparkles,
-  ShieldAlert, Receipt, Clock, Wallet,
+  Scale, FileText, Download, Printer, Check, ChevronDown, Camera, ShieldAlert, Receipt, Clock,
 } from "lucide-react";
 import { api } from "@/lib/api-client";
 import {
-  T, t, display, num, fmt, kes, cx, plural, useApp,
-  Panel, PanelHead, Btn, Chip, Item, Lead, Money, Field, Seg, Steps, Timeline, Drop, Insight, Bar,
+  T, t, display, num, fmt, cx, plural, useApp, CSS, Panel, PanelHead, Btn, Chip, Item, Lead, Field,
+  Seg, Drop, Insight,
 } from "./ui";
 
 /* ---------------------------------------------------------------- labelling */
@@ -135,7 +134,7 @@ const PRINT_CSS = `
  * The document a tenant receives, and the one they can print. Charges first,
  * penalties next with the evidence for each, then what was paid.
  */
-export const InvoiceDocument = ({ doc, onDispute, onWaive, onUphold, canWaive, standalone }) => {
+export const InvoiceDocument = ({ doc, onDispute = null, onWaive = null, onUphold = null, canWaive = false, standalone = false }) => {
   const [openLine, setOpenLine] = useState(null);
   const charges = doc.lines.filter((l) => l.kind !== "penalty" && l.kind !== "credit");
   const penalties = doc.lines.filter((l) => l.kind === "penalty");
@@ -170,11 +169,13 @@ export const InvoiceDocument = ({ doc, onDispute, onWaive, onUphold, canWaive, s
           </span>
         </div>
         {/* Printed copies always carry the evidence; on screen it opens on request. */}
-        <div className={cx("k-collapse", !on && "is-gone")}>
-          <div><div className="px-4 sm:px-5 pb-4"><Evidence evidence={l.evidence} /></div></div>
-        </div>
         {hasWhy && (
-          <div className="hidden print:block px-5 pb-4"><Evidence evidence={l.evidence} /></div>
+          <>
+            <div className={cx("k-collapse", !on && "is-gone")}>
+              <div><div className="px-4 sm:px-5 pb-4"><Evidence evidence={l.evidence} /></div></div>
+            </div>
+            <div className="hidden print:block px-5 pb-4"><Evidence evidence={l.evidence} /></div>
+          </>
         )}
       </div>
     );
@@ -182,6 +183,7 @@ export const InvoiceDocument = ({ doc, onDispute, onWaive, onUphold, canWaive, s
 
   return (
     <div className={cx("k-doc", standalone && "mx-auto")} style={{ background: T.paper, borderRadius: 24, maxWidth: 860 }}>
+      {standalone && <style>{CSS}</style>}
       <style>{PRINT_CSS}</style>
 
       <header className="p-5 sm:p-7" style={{ borderBottom: `1px solid ${T.line}` }}>
@@ -204,7 +206,9 @@ export const InvoiceDocument = ({ doc, onDispute, onWaive, onUphold, canWaive, s
           </div>
           <div className="text-left sm:text-right">
             <Chip tone={STATUS_TONE[doc.status] ?? "neutral"}>{STATUS_WORD[doc.status] ?? doc.status}</Chip>
-            <div className="mt-2.5"><Money v={doc.totalKes} size={26} /></div>
+            <div className="mt-2.5" style={{ ...display(26), ...num }}>
+              <span style={t(11, 500, T.ink, { opacity: 0.6, marginRight: 5 })}>KES</span>{doc.totalKes.toLocaleString("en-KE")}
+            </div>
             <p style={t(12.5, 400, T.dim)} className="mt-1">
               {paid ? `Paid ${day(doc.paidAt)}` : doc.dueOn ? `Due ${day(doc.dueOn)}` : "No due date"}
             </p>
@@ -556,3 +560,351 @@ export const RuleBook = ({ rules, title = "The estate's penalty rules" }) => (
     ))}
   </Panel>
 );
+
+/** Turns an invoice's penalties into the row shape the lists read. */
+export const penaltiesFromDoc = (doc) =>
+  (doc?.penalties ?? []).map((p) => ({
+    id: p.id,
+    reason: p.reason,
+    label: (REASONS.find(([k]) => k === p.reason) ?? [])[1] ?? "Penalty",
+    status: p.status,
+    amount: p.amountKes,
+    daysLate: p.daysLate,
+    note: p.note,
+    resolution: p.resolution,
+    invoiceId: doc.id,
+    when: p.evidence?.raisedOn ?? day(p.createdAt),
+    evidence: p.evidence,
+  }));
+
+/* ---------------------------------------------------------------- operator */
+export const REASONS = [
+  ["late_rent", "Late rent"],
+  ["late_service_charge", "Late service charge"],
+  ["bounced_payment", "Reversed payment"],
+  ["noise", "Noise"],
+  ["damage", "Damage"],
+  ["parking", "Parking"],
+  ["waste", "Waste"],
+  ["unauthorised_pet", "Unregistered pet"],
+  ["other", "Something else"],
+];
+const REASON_OF_KIND = { noise: "noise", parking: "parking", waste: "waste", pets: "unauthorised_pet", vandalism: "damage" };
+
+export const DEMO_RULES = [
+  { reason: "late_rent", label: "Late rent charge", detail: "Rent is due on the 5th. After a 3-day grace period, KES 500 a day applies, capped at KES 5,000.", mode: "per_day", how: "KES 500 a day", graceDays: 3, capKes: 5000 },
+  { reason: "late_service_charge", label: "Late service charge", detail: "A quarterly service charge unpaid 7 days after the due date attracts 2% of the bill.", mode: "percent", how: "2% of the bill", graceDays: 7, capKes: null },
+  { reason: "noise", label: "Quiet hours breach", detail: "Quiet hours run from 10 PM to 6 AM. A confirmed breach is KES 2,000, after one written warning.", mode: "flat", how: "KES 2,000", graceDays: 0, capKes: null },
+  { reason: "parking", label: "Parking in another bay", detail: "Using a bay you were not allotted is KES 1,000 per occasion.", mode: "flat", how: "KES 1,000", graceDays: 0, capKes: null },
+  { reason: "waste", label: "Waste left in common areas", detail: "Rubbish left outside the bin store is KES 1,500, plus the cost of clearing it.", mode: "flat", how: "KES 1,500", graceDays: 0, capKes: null },
+  { reason: "unauthorised_pet", label: "Unregistered pet", detail: "A pet kept without registering it is KES 3,000, waived if it is registered within 14 days.", mode: "flat", how: "KES 3,000", graceDays: 14, capKes: null },
+  { reason: "bounced_payment", label: "Reversed payment", detail: "A payment reversed after the estate has receipted it is KES 1,000, to cover the bank charge.", mode: "flat", how: "KES 1,000", graceDays: 0, capKes: null },
+];
+export const DEMO_OPS_PENALTIES = [
+  {
+    id: "p1", reason: "late_rent", label: "Late rent", status: "charged", amount: 2500, daysLate: 8,
+    note: "Late rent charge, 8 days late", resolution: null, when: "14 September, 9 AM", invoiceId: "demo",
+    home: "B-04", estate: "Kilimani Heights", who: "Faith Adhiambo",
+    evidence: {
+      rule: { label: "Late rent charge", detail: DEMO_RULES[0].detail, mode: "per_day", graceDays: 3, amountKes: 500, capKes: 5000 },
+      facts: [
+        { label: "Bill", value: "September rent" },
+        { label: "Amount", value: "KES 45,000" },
+        { label: "Was due on", value: "05 Sep 2026" },
+        { label: "Grace period", value: "3 days" },
+        { label: "Paid on", value: "13 Sep 2026" },
+        { label: "Days late", value: "8" },
+      ],
+      computed: "5 days past the 3-day grace period x KES 500 a day",
+      sources: [{ kind: "invoice", id: "sep", label: "September rent, MK-7F21C088" }],
+      raisedBy: "Automatic, from the estate late-payment rule", raisedOn: "14 Sep 2026",
+    },
+  },
+  {
+    id: "p2", reason: "noise", label: "Noise", status: "disputed", amount: 2000, daysLate: null,
+    note: "Quiet hours breach, 27 September", resolution: null, when: "28 September, 9 AM", invoiceId: "demo",
+    home: "B-07", estate: "Kilimani Heights", who: "Peter Njuguna",
+    evidence: {
+      rule: { label: "Quiet hours breach", detail: DEMO_RULES[2].detail, mode: "flat", graceDays: 0, amountKes: 2000, capKes: null },
+      facts: [
+        { label: "Reported by", value: "2 neighbours, B-02 and B-06" },
+        { label: "Night", value: "20 Sep 2026, 11:40 PM to 1:20 AM" },
+        { label: "Checked by", value: "Night guard log, gate B" },
+        { label: "Warning given", value: "21 Sep 2026, first written warning" },
+        { label: "Second breach", value: "27 Sep 2026, 12:10 AM" },
+      ],
+      computed: "Quiet hours breach, a flat charge, after one written warning",
+      sources: [{ kind: "incident", id: "i1", label: "Noise report INC-4B21, block B" }],
+      raisedBy: "The estate office", raisedOn: "28 Sep 2026",
+      dispute: { at: "29 Sep 2026", reason: "We had a family gathering that ended at 11 PM. The noise after that was from the flat above, not ours.", paths: [] },
+    },
+  },
+  {
+    id: "p3", reason: "parking", label: "Parking", status: "waived", amount: 1000, daysLate: null,
+    note: "Parking in bay 14 without permission", resolution: "First time, and the visitor was told the wrong bay by the gate.",
+    when: "22 September, 11 AM", invoiceId: null, home: "C-02", estate: "Kilimani Heights", who: "Alice Wairimu",
+    evidence: {
+      rule: { label: "Parking in another bay", detail: DEMO_RULES[3].detail, mode: "flat", graceDays: 0, amountKes: 1000, capKes: null },
+      facts: [{ label: "Bay", value: "14, allotted to B-04" }, { label: "Date", value: "18 Sep 2026" }, { label: "Photos", value: "2, from the resident" }],
+      computed: "Parking in another bay, a flat charge",
+      sources: [{ kind: "incident", id: "i2", label: "Parking report INC-38C0" }],
+      raisedBy: "The estate office", raisedOn: "22 Sep 2026",
+      waiver: { at: "23 Sep 2026", reason: "First time, and the visitor was told the wrong bay by the gate.", credited: false },
+    },
+  },
+];
+
+/** The office's side: charge a penalty with its evidence, and answer disputes. */
+export const OpsPenalties = () => {
+  const { live, fail, toast, params, go } = useApp();
+  const rules = live ? (live.ops?.rules ?? []) : DEMO_RULES;
+  const units = live ? (live.ops?.units ?? []) : [
+    { id: "u1", code: "B-04", estate: "Kilimani Heights" }, { id: "u2", code: "B-07", estate: "Kilimani Heights" },
+    { id: "u3", code: "A-11", estate: "Kilimani Heights" }, { id: "u4", code: "C-02", estate: "Riverside Gardens" },
+  ];
+  const [items, setItems] = useState(live ? (live.ops?.penalties ?? []) : DEMO_OPS_PENALTIES);
+  const [tab, setTab] = useState(params.incident ? "new" : "all");
+  const [busy, setBusy] = useState(false);
+  const [act, setAct] = useState(null);      // { penalty, mode }
+  const [reason, setReason] = useState("");
+
+  // Arriving from a report carries the home and the reason across, so the
+  // office never has to retype what the resident already told them.
+  const [f, setF] = useState({
+    unitId: params.unitId ?? units[0]?.id ?? "",
+    reason: REASON_OF_KIND[params.reason] ?? (params.reason && REASONS.some(([k]) => k === params.reason) ? params.reason : "late_rent"),
+    amount: "",
+    note: params.title ?? "",
+    facts: params.ref
+      ? [{ label: "From report", value: params.ref }, { label: "Home reported", value: params.home ?? "" }, { label: "", value: "" }]
+      : [{ label: "", value: "" }, { label: "", value: "" }, { label: "", value: "" }],
+  });
+  const rule = rules.find((r) => r.reason === f.reason);
+  const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
+  const setFact = (i, key) => (v) => setF((s) => ({ ...s, facts: s.facts.map((x, j) => (j === i ? { ...x, [key]: v } : x)) }));
+  const cleanFacts = f.facts.filter((x) => x.label.trim() && x.value.trim());
+  const unit = units.find((u) => u.id === f.unitId);
+  const amountNow = Number(f.amount) || (rule && rule.mode === "flat" ? Number(String(rule.how).replace(/[^\d]/g, "")) : 0);
+  const disputed = items.filter((p) => p.status === "disputed");
+  const shown = items.filter((p) => tab === "all" || (tab === "disputed" ? p.status === "disputed" : true));
+
+  const charge = async () => {
+    setBusy(true);
+    let made = null;
+    if (live) {
+      try {
+        made = await api.raisePenalty({
+          unitId: f.unitId, reason: f.reason, amountKes: Number(f.amount) || undefined,
+          note: f.note.trim() || undefined, facts: cleanFacts, evidencePaths: [],
+          incidentId: params.incident ?? undefined,
+        });
+      } catch (e) { setBusy(false); fail(e); return; }
+    }
+    setBusy(false);
+    const amount = made?.amountKes ?? amountNow;
+    setItems((s) => [{
+      id: made?.penaltyId ?? "p" + Date.now(),
+      reason: f.reason, label: (REASONS.find(([k]) => k === f.reason) ?? [])[1] ?? "Penalty",
+      status: "charged", amount, daysLate: null,
+      note: f.note.trim() || (rule?.label ?? "Penalty"), resolution: null, when: "Just now",
+      invoiceId: made?.invoiceId ?? null, home: unit?.code ?? "", estate: unit?.estate ?? "", who: "The resident",
+      evidence: {
+        rule: rule ? { label: rule.label, detail: rule.detail, mode: rule.mode, graceDays: rule.graceDays, amountKes: rule.mode !== "percent" ? amount : null, capKes: rule.capKes } : null,
+        facts: cleanFacts,
+        computed: Number(f.amount) ? "Set by the estate office" : rule ? `${rule.label}, ${rule.how}` : "Set by the estate office",
+        sources: params.ref ? [{ kind: "incident", id: params.incident, label: `Report ${params.ref}` }] : [],
+        raisedBy: "The estate office", raisedOn: "Today",
+      },
+    }, ...s]);
+    setF((s) => ({ ...s, amount: "", note: "", facts: [{ label: "", value: "" }, { label: "", value: "" }, { label: "", value: "" }] }));
+    setTab("all");
+    toast(`${fmt(amount)} added to ${unit?.code ?? "the home"}'s next bill`);
+  };
+
+  const answer = async () => {
+    const { penalty, mode } = act;
+    setBusy(true);
+    if (live) {
+      try { await api.penaltyAction(penalty.id, mode, reason.trim()); } catch (e) { setBusy(false); fail(e); return; }
+    }
+    setBusy(false);
+    setItems((s) => s.map((p) => (p.id === penalty.id ? {
+      ...p,
+      status: mode === "waive" ? "waived" : "upheld",
+      resolution: reason.trim(),
+      evidence: { ...p.evidence, ...(mode === "waive" ? { waiver: { at: "Today", reason: reason.trim() } } : { answer: { at: "Today", outcome: "upheld", reason: reason.trim() } }) },
+    } : p)));
+    setAct(null); setReason("");
+    toast(mode === "waive" ? "Penalty waived, and the tenant has been told" : "Penalty upheld, and the reason added to their invoice");
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-end justify-between gap-4 flex-wrap">
+        <div>
+          <h1 style={display(24)}>
+            {disputed.length ? `${plural(disputed.length, "penalty", "penalties")} disputed and waiting on you.` : "No penalties are in dispute."}
+          </h1>
+          <p style={t(13, 400, T.dim)} className="mt-1">
+            Every charge quotes the rule it came from and the facts behind it. The tenant reads the same thing on their invoice.
+          </p>
+        </div>
+        <Btn sm icon={Scale} onClick={() => setTab("new")}>Charge a penalty</Btn>
+      </div>
+
+      <Seg label="View" value={tab} onChange={setTab}
+        options={[["all", `All (${items.length})`], ["disputed", `Disputed (${disputed.length})`], ["new", "Charge one"], ["rules", "The rules"]]} />
+
+      <div key={tab} className="k-page space-y-5">
+        {tab === "new" && (
+          <div className="grid lg:grid-cols-12 gap-5 items-start">
+            <Panel className="lg:col-span-7" pad={24}>
+              <PanelHead title="Charge a penalty" note="Nothing is charged without a rule and the facts you checked. Both go onto the tenant's invoice." />
+              {params.ref && (
+                <div className="mb-4 p-3" style={{ background: T.skySoft, borderRadius: 14 }}>
+                  <div style={t(12, 600, T.sky)}>From report {params.ref}</div>
+                  <p style={t(13, 400, T.ink)} className="mt-0.5">{params.title}</p>
+                </div>
+              )}
+              <div className="space-y-4">
+                <label className="block">
+                  <span style={t(12.5, 500, T.ink2)} className="block mb-1.5">Which home?</span>
+                  <select value={f.unitId} onChange={(e) => set("unitId")(e.target.value)} className="w-full outline-none"
+                    style={{ ...t(14, 400, T.ink), background: T.sunk, borderRadius: 14, padding: "11px 14px", border: "none" }}>
+                    {units.map((u) => <option key={u.id} value={u.id}>{u.code} — {u.estate}</option>)}
+                  </select>
+                </label>
+                <div>
+                  <span style={t(12.5, 500, T.ink2)} className="block mb-2">What for?</span>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {REASONS.map(([k, l]) => {
+                      const on = f.reason === k;
+                      return (
+                        <button key={k} onClick={() => set("reason")(k)} aria-pressed={on}
+                          className="k-btn text-left px-3 py-2" style={{ borderRadius: 12, background: on ? T.night : T.sunk, ...t(12.5, 600, on ? "#fff" : T.ink2) }}>{l}</button>
+                      );
+                    })}
+                  </div>
+                </div>
+                {rule ? (
+                  <div className="p-3.5" style={{ background: T.sunk, borderRadius: 16 }}>
+                    <div className="flex items-center gap-1.5" style={t(12, 600, T.ink2)}><Scale size={13} /> {rule.label}</div>
+                    <p style={t(12.5, 400, T.ink2)} className="mt-1">{rule.detail}</p>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2" style={t(11.5, 500, T.dim)}>
+                      <span>{rule.how}</span>
+                      {rule.graceDays > 0 && <span>{plural(rule.graceDays, "day", "days")} of grace</span>}
+                      {rule.capKes && <span>capped at {fmt(rule.capKes)}</span>}
+                    </div>
+                  </div>
+                ) : (
+                  <p style={t(12.5, 500, T.murram)}>Your estate has no rule for this. You can still charge it, but say why and set the amount yourself.</p>
+                )}
+                <Field label={`Amount in KES${rule ? ", or leave it blank to use the rule" : ""}`} type="number" value={f.amount} onChange={set("amount")}
+                  placeholder={rule ? String(rule.how).replace(/[^\d]/g, "") || "2000" : "2000"} />
+                <Field label="What the tenant will see on the line" value={f.note} onChange={set("note")}
+                  placeholder={rule?.label ?? "Quiet hours breach, 27 September"} />
+                <div>
+                  <span style={t(12.5, 500, T.ink2)} className="block mb-1.5">The facts you checked</span>
+                  <p style={t(12, 400, T.dim)} className="mb-2">These appear on the invoice as the evidence. Write them so a stranger could follow them.</p>
+                  <div className="space-y-2">
+                    {f.facts.map((x, i) => (
+                      <div key={i} className="grid grid-cols-5 gap-2">
+                        <input value={x.label} onChange={(e) => setFact(i, "label")(e.target.value)} placeholder="Reported by" aria-label={`Fact ${i + 1} label`}
+                          className="col-span-2 outline-none" style={{ ...t(13, 500, T.ink), background: T.sunk, borderRadius: 12, padding: "9px 12px", border: "none" }} />
+                        <input value={x.value} onChange={(e) => setFact(i, "value")(e.target.value)} placeholder="2 neighbours, B-02 and B-06" aria-label={`Fact ${i + 1} value`}
+                          className="col-span-3 outline-none" style={{ ...t(13, 400, T.ink), background: T.sunk, borderRadius: 12, padding: "9px 12px", border: "none" }} />
+                      </div>
+                    ))}
+                  </div>
+                  <button onClick={() => setF((s) => ({ ...s, facts: [...s.facts, { label: "", value: "" }] }))}
+                    className="k-btn inline-flex items-center gap-1 mt-2" style={t(12, 600, T.jac)}>Add another fact</button>
+                </div>
+                <div className="grid grid-cols-3 gap-3"><Drop label="Photo" /><Drop label="Log" /><Drop label="Warning" /></div>
+                <div className="p-3" style={{ background: T.lightSoft, borderRadius: 14 }}>
+                  <p style={t(12.5, 500, T.lightDk)}>
+                    This goes on the home&apos;s next open bill, so the tenant pays once. If there is no open bill, it becomes its own invoice due in seven days.
+                  </p>
+                </div>
+                <Btn full icon={Scale} disabled={!f.unitId || cleanFacts.length === 0 || (!rule && !Number(f.amount)) || busy} onClick={charge}>
+                  {busy ? "Charging…" : "Charge it and bill it"}
+                </Btn>
+                {cleanFacts.length === 0 && <p style={t(12, 500, T.murram)}>Add at least one fact. A charge without evidence is not one a tenant can answer.</p>}
+              </div>
+            </Panel>
+            <div className="lg:col-span-5 space-y-5">
+              <Panel pad={22}>
+                <PanelHead title="What the tenant will see" note="This is the line and the evidence, as it appears on their invoice" />
+                <div className="p-3.5" style={{ background: T.murramSoft, borderRadius: 16 }}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div style={t(13.5, 600, T.ink)}>{f.note.trim() || rule?.label || "Penalty"}</div>
+                      <div style={t(12, 400, T.dim)}>Penalty</div>
+                    </div>
+                    <span style={{ ...t(14, 600, T.ink), ...num }}>{amountNow ? fmt(amountNow) : "—"}</span>
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <Evidence tight evidence={{
+                    rule: rule ? { label: rule.label, detail: rule.detail, mode: rule.mode, graceDays: rule.graceDays, amountKes: rule.mode !== "percent" ? amountNow : null, capKes: rule.capKes } : null,
+                    facts: cleanFacts,
+                    computed: Number(f.amount) ? "Set by the estate office" : rule ? `${rule.label}, ${rule.how}` : undefined,
+                    raisedBy: "The estate office", raisedOn: "Today",
+                  }} />
+                </div>
+              </Panel>
+              <Panel pad={22}>
+                <PanelHead title="Before you charge" />
+                <Insight>A charge a tenant can follow is one they pay. A charge they cannot follow is one they dispute, and a dispute costs more to answer than the penalty is worth.</Insight>
+                <Insight last>For a repeat breach, name the first warning in the facts. Without it the charge looks like it came out of nowhere.</Insight>
+              </Panel>
+            </div>
+          </div>
+        )}
+
+        {(tab === "all" || tab === "disputed") && (
+          <>
+            {act ? (
+              <Panel pad={22} className="k-rise">
+                <PanelHead title={act.mode === "waive" ? "Waive this penalty" : "Uphold this penalty"}
+                  note={act.mode === "waive" ? "The tenant sees this reason on their invoice. If the bill is already paid it comes back as a credit on the next one." : "Say what you checked. It is added to the invoice next to their dispute."} />
+                <p style={t(13, 500, T.ink)} className="mb-3">{act.penalty.note || act.penalty.label}, {fmt(act.penalty.amount)}, {act.penalty.home}</p>
+                {act.penalty.evidence?.dispute?.reason && (
+                  <div className="p-3 mb-3" style={{ background: T.lightSoft, borderRadius: 14 }}>
+                    <div style={t(12, 600, T.lightDk)}>What they said</div>
+                    <p style={t(13, 400, T.ink)} className="mt-0.5">{act.penalty.evidence.dispute.reason}</p>
+                  </div>
+                )}
+                <Field label="Your reason" area value={reason} onChange={setReason}
+                  placeholder={act.mode === "waive" ? "First time, and they told us in advance." : "The guard's log puts the noise at their door at 12:10 AM, after a written warning on the 21st."} />
+                <div className="flex flex-wrap gap-2 mt-4">
+                  <Btn disabled={reason.trim().length < 3 || busy} onClick={answer}>{act.mode === "waive" ? "Waive it" : "Uphold it"}</Btn>
+                  <Btn kind="line" onClick={() => { setAct(null); setReason(""); }}>Cancel</Btn>
+                </div>
+              </Panel>
+            ) : null}
+            <PenaltyList
+              items={shown} staff title={tab === "disputed" ? "Disputed penalties" : "Every penalty"}
+              note={tab === "disputed" ? "Each of these needs an answer in writing" : "Newest first, with the evidence behind each one"}
+              empty={tab === "disputed" ? "Nothing is in dispute." : "Nothing has been charged."}
+              onAct={(p, mode) => { setAct({ penalty: p, mode }); setReason(""); }} />
+          </>
+        )}
+
+        {tab === "rules" && (
+          <div className="grid lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-7"><RuleBook rules={rules} title="What the estate may charge" /></div>
+            <Panel className="lg:col-span-5" pad={22}>
+              <PanelHead title="Why the rules live here" />
+              <p style={t(13.5, 400, T.ink2)}>
+                A penalty can only come from one of these rules, and the charge saves a copy of the rule as it stood that day. If the AGM changes a rule later, an old charge still shows the wording the tenant was held to.
+              </p>
+              <p style={t(13.5, 400, T.ink2)} className="mt-3">
+                Late rent and late service charge are applied by the nightly job, not by hand, so nobody is charged because someone remembered and nobody is let off because someone forgot.
+              </p>
+            </Panel>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

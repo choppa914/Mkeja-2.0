@@ -1,71 +1,15 @@
 import "server-only";
 import { requireUser } from "@/lib/auth";
 import { HttpError } from "@/lib/http";
+import { DEMO_INVOICE } from "@/lib/demo-bill";
+import type { Evidence, Fact, InvoiceDoc, InvoiceLine, PenaltyRow } from "@/lib/invoice-types";
+
+export type { Evidence, Fact, InvoiceDoc, InvoiceLine, PenaltyRow };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Rows come from an untyped Supabase client, as in lib/bootstrap.ts.
 
 const one = <T,>(x: T | T[] | null | undefined): T | undefined => (Array.isArray(x) ? x[0] : x ?? undefined);
-
-/** One checked fact behind a line: "Was due on, 5 September 2026". */
-export type Fact = { label: string; value: string };
-export type Evidence = {
-  rule?: { label: string; detail?: string | null; mode: string; graceDays: number; amountKes?: number | null; percent?: number | null; capKes?: number | null } | null;
-  facts?: Fact[];
-  computed?: string;
-  sources?: { kind: string; id: string; label: string }[];
-  raisedBy?: string;
-  raisedOn?: string;
-  dispute?: { at: string; reason: string; paths?: string[] };
-  waiver?: { at: string; reason: string; credited?: boolean };
-  answer?: { at: string; outcome: string; reason: string };
-};
-
-export type InvoiceLine = {
-  id: string;
-  kind: string;
-  description: string;
-  amountKes: number;
-  evidence: Evidence | null;
-  penaltyId: string | null;
-};
-
-export type PenaltyRow = {
-  id: string;
-  reason: string;
-  status: "charged" | "disputed" | "waived" | "upheld";
-  amountKes: number;
-  daysLate: number | null;
-  baseKes: number | null;
-  note: string | null;
-  resolution: string | null;
-  createdAt: string;
-  evidence: Evidence;
-  evidencePaths: string[];
-};
-
-export type InvoiceDoc = {
-  id: string;
-  number: string;
-  kind: string;
-  description: string;
-  period: string | null;
-  dueOn: string | null;
-  status: string;
-  paidAt: string | null;
-  etimsReceipt: string | null;
-  totalKes: number;
-  chargesKes: number;
-  penaltyKes: number;
-  creditKes: number;
-  lines: InvoiceLine[];
-  penalties: PenaltyRow[];
-  payer: { name: string; phone: string | null } | null;
-  unit: { code: string; estate: string } | null;
-  issuer: { name: string; kraPin: string | null } | null;
-  payments: { receipt: string | null; amountKes: number; method: string; at: string | null; status: string }[];
-  demo?: boolean;
-};
 
 const LINE_ORDER: Record<string, number> = {
   rent: 0, service_charge: 1, utility: 2, management_fee: 3, order: 4,
@@ -152,73 +96,8 @@ export async function loadInvoice(id: string): Promise<InvoiceDoc> {
 
 export const invoiceNumber = (id: string) => `MK-${id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
 
+
 /** The invoice the demo mode shows: a real October bill with a real penalty on it. */
 export function demoInvoice(): InvoiceDoc {
-  const rule = {
-    label: "Late rent charge",
-    detail: "Rent is due on the 5th. After a 3-day grace period, KES 500 a day applies, capped at KES 5,000.",
-    mode: "per_day",
-    graceDays: 3,
-    amountKes: 500,
-    percent: null,
-    capKes: 5000,
-  };
-  const evidence: Evidence = {
-    rule,
-    facts: [
-      { label: "Bill", value: "September rent" },
-      { label: "Amount", value: "KES 45,000" },
-      { label: "Was due on", value: "05 Sep 2026" },
-      { label: "Grace period", value: "3 days" },
-      { label: "Paid on", value: "13 Sep 2026" },
-      { label: "Days late", value: "8" },
-    ],
-    computed: "5 days past the 3-day grace period x KES 500 a day",
-    sources: [{ kind: "invoice", id: "demo-sep", label: "September rent, MK-7F21C088" }],
-    raisedBy: "Automatic, from the estate late-payment rule",
-    raisedOn: "14 Sep 2026",
-  };
-  const noise: Evidence = {
-    rule: { label: "Quiet hours breach", detail: "Quiet hours run from 10 PM to 6 AM. A confirmed breach is KES 2,000.", mode: "flat", graceDays: 0, amountKes: 2000, percent: null, capKes: null },
-    facts: [
-      { label: "Reported by", value: "2 neighbours, B-02 and B-06" },
-      { label: "Night", value: "20 Sep 2026, 11:40 PM to 1:20 AM" },
-      { label: "Checked by", value: "Night guard log, gate B" },
-      { label: "Warning given", value: "21 Sep 2026, first written warning" },
-      { label: "Second breach", value: "27 Sep 2026, 12:10 AM" },
-    ],
-    computed: "Quiet hours breach, a flat charge, after one written warning",
-    sources: [{ kind: "incident", id: "demo-inc-1", label: "Noise report INC-4B21, block B" }],
-    raisedBy: "The estate office",
-    raisedOn: "28 Sep 2026",
-  };
-  return {
-    id: "demo",
-    number: "MK-4A9E2210",
-    kind: "rent",
-    description: "October rent",
-    period: "2026-10-01",
-    dueOn: "2026-10-05",
-    status: "unpaid",
-    paidAt: null,
-    etimsReceipt: null,
-    totalKes: 49_500,
-    chargesKes: 45_000,
-    penaltyKes: 4_500,
-    creditKes: 0,
-    lines: [
-      { id: "l1", kind: "rent", description: "October rent", amountKes: 45_000, evidence: null, penaltyId: null },
-      { id: "l2", kind: "penalty", description: "Late rent charge (8 days late)", amountKes: 2_500, evidence, penaltyId: "p1" },
-      { id: "l3", kind: "penalty", description: "Quiet hours breach, 27 September", amountKes: 2_000, evidence: noise, penaltyId: "p2" },
-    ],
-    penalties: [
-      { id: "p1", reason: "late_rent", status: "charged", amountKes: 2_500, daysLate: 8, baseKes: 45_000, note: "Late rent charge, 8 days late", resolution: null, createdAt: "2026-09-14T09:00:00+03:00", evidence, evidencePaths: [] },
-      { id: "p2", reason: "noise", status: "disputed", amountKes: 2_000, daysLate: null, baseKes: null, note: "Quiet hours breach, 27 September", resolution: null, createdAt: "2026-09-28T09:00:00+03:00", evidence: { ...noise, dispute: { at: "29 Sep 2026", reason: "We had a family gathering that ended at 11 PM. The noise after that was from the flat above, not ours.", paths: [] } }, evidencePaths: [] },
-    ],
-    payer: { name: "Faith Adhiambo", phone: "0712 345 678" },
-    unit: { code: "B-04", estate: "Kilimani Heights" },
-    issuer: { name: "IHS Estate Management", kraPin: "P051234567M" },
-    payments: [],
-    demo: true,
-  };
+  return DEMO_INVOICE;
 }

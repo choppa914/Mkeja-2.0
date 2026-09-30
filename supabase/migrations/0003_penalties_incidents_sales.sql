@@ -471,6 +471,21 @@ create policy deal_events_read on public.deal_events for select to authenticated
   exists (select 1 from public.deals d where d.id = deal_events.deal_id and d.org_id = public.my_org())
 );
 
+-- A sale's bills hang off a deal rather than a home, so they need their own way
+-- in: the operator whose book it is, and the buyer if they have an account.
+create policy invoices_read_deal on public.invoices for select to authenticated using (
+  deal_id is not null and exists (
+    select 1 from public.deals d
+    where d.id = invoices.deal_id and (d.org_id = public.my_org() or d.buyer_id = (select auth.uid()))
+  )
+);
+create policy payments_read_deal on public.payments for select to authenticated using (
+  exists (
+    select 1 from public.invoices i join public.deals d on d.id = i.deal_id
+    where i.id = payments.invoice_id and d.org_id = public.my_org()
+  )
+);
+
 -- Caretakers work the people side of an estate, so they need the same reads a
 -- resident-facing job requires: who lives there, who is at the gate, which
 -- estate they are posted to. Money, leases and sales stay closed to them.
@@ -699,14 +714,9 @@ begin
           where p.source_invoice_id = inv.id and p.status <> 'waived'
             and p.reason = (case inv.kind when 'rent' then 'late_rent' else 'late_service_charge' end)::public.penalty_reason)
   loop
-    select * into r from public.penalty_rules pr
-      join public.estates e on e.org_id = pr.org_id
-      join public.units u on u.estate_id = e.id
-     where u.id = i.unit_id and pr.active
-       and pr.reason = (case i.kind when 'rent' then 'late_rent' else 'late_service_charge' end)::public.penalty_reason
-       and (pr.estate_id is null or pr.estate_id = e.id)
-     order by (pr.estate_id is not null) desc
-     limit 1;
+    r := public.penalty_rule_for(
+      i.unit_id,
+      (case i.kind when 'rent' then 'late_rent' else 'late_service_charge' end)::public.penalty_reason);
     if r.id is null then continue; end if;
 
     v_days := current_date - i.due_on;
@@ -752,6 +762,30 @@ begin
     v_total := v_total + v_amount;
   end loop;
   return json_build_object('charged', v_charged, 'total_kes', v_total);
+end $$;
+
+-- Caretakers move repairs along on their own estate: it is their job, and the
+-- stage machine still refuses anything out of order. 0001 allowed the operator
+-- only, so this widens the check without changing the rest.
+create or replace function public.advance_repair(p_repair uuid, p_vendor uuid default null)
+returns public.repairs language plpgsql security definer set search_path = public as $$
+declare r public.repairs;
+begin
+  select * into r from public.repairs where id = p_repair for update;
+  if not found or not public.staffs_unit(r.unit_id) then
+    raise exception 'Only estate staff can update this repair' using errcode = '42501';
+  end if;
+  if r.stage = 'done' then
+    raise exception 'This repair is already done' using errcode = '22023';
+  end if;
+  update public.repairs
+     set stage = case r.stage when 'requested' then 'assigned'::public.repair_stage
+                              when 'assigned' then 'in_progress'::public.repair_stage
+                              else 'done'::public.repair_stage end,
+         vendor_id = coalesce(p_vendor, r.vendor_id)
+   where id = p_repair
+  returning * into r;
+  return r;
 end $$;
 
 -- ---------------------------------------------------------------- incidents
@@ -1153,11 +1187,42 @@ begin
   return d.stage;
 end $$;
 
+-- A buyer paying a booking fee by paybill has no account to hang the payment on,
+-- so the operator matches it by hand like any other. 0001 only allowed matching
+-- to a bill against a home; this also allows a bill against a deal.
+create or replace function public.match_payment(p_payment uuid, p_invoice uuid)
+returns json language plpgsql security definer set search_path = public as $$
+declare p public.payments; i public.invoices; v_allowed boolean;
+begin
+  select * into i from public.invoices where id = p_invoice for update;
+  if not found then
+    raise exception 'That bill no longer exists' using errcode = '22023';
+  end if;
+  v_allowed := (i.unit_id is not null and public.operates_unit(i.unit_id))
+            or (i.deal_id is not null and exists (select 1 from public.deals d where d.id = i.deal_id and d.org_id = public.my_org()));
+  if not v_allowed then
+    raise exception 'You can only match payments to bills in your own estates or on your own sales' using errcode = '42501';
+  end if;
+  select * into p from public.payments where id = p_payment and status = 'unmatched' for update;
+  if not found then
+    raise exception 'That payment is already matched' using errcode = '22023';
+  end if;
+  update public.payments set invoice_id = i.id, payer_id = coalesce(i.payer_id, p.payer_id), status = 'success', completed_at = now()
+   where id = p.id;
+  if p.amount_kes >= i.amount_kes then
+    update public.invoices set status = 'paid', paid_at = now() where id = i.id;
+    -- A sale bill going paid is what moves the deal on.
+    if i.deal_id is not null then perform public.settle_deal_stage(i.id); end if;
+  end if;
+  return json_build_object('payment_id', p.id, 'invoice_id', i.id, 'invoice_paid', p.amount_kes >= i.amount_kes);
+end $$;
+
 -- ----------------------------------------------------------------------- grants
 do $$
 declare f text;
 begin
   foreach f in array array[
+    'match_payment(uuid,uuid)',
     'raise_penalty(uuid,public.penalty_reason,integer,text,jsonb,text[],uuid,uuid)',
     'waive_penalty(uuid,text)', 'dispute_penalty(uuid,text,text[])', 'uphold_penalty(uuid,text)',
     'report_incident(uuid,public.incident_kind,text,text,public.severity,text,text,timestamptz,boolean,boolean,text[])',

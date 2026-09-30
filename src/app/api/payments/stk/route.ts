@@ -6,6 +6,12 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { stkPush, MpesaError } from "@/lib/mpesa";
 import { env, serverEnv } from "@/lib/env";
 
+/** What the person sees on the M-Pesa prompt, so they know what they are approving. */
+const PROMPT: Record<string, string> = {
+  rent: "Rent", service_charge: "Service charge", utility: "Utilities", order: "Purchase",
+  penalty: "Estate penalty", booking_fee: "Booking fee", deposit: "Deposit", sale_balance: "Sale balance",
+};
+
 /**
  * Starts an M-Pesa prompt for an invoice. The amount always comes from the invoice in the
  * database, never from the browser. The person must be able to see the invoice under RLS.
@@ -37,7 +43,7 @@ export const POST = handler(async (req) => {
       phone,
       amount: inv.amount_kes,
       reference: inv.id.slice(0, 8).toUpperCase(),
-      description: inv.kind === "rent" ? "Rent" : inv.kind === "order" ? "Purchase" : "MKeja bill",
+      description: PROMPT[inv.kind] ?? "MKeja bill",
       callbackUrl: `${env.siteUrl}/api/payments/stk-result/${serverEnv("MPESA_CALLBACK_SECRET")}`,
     });
     await admin.from("payments").update({ merchant_request_id: res.MerchantRequestID, checkout_request_id: res.CheckoutRequestID }).eq("id", payment.id);
