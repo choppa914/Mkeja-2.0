@@ -18,7 +18,7 @@ import { TenantReports, OpsReports, CaretakerReports } from "./mkeja/incidents";
 import { TenantCaretaker, CaretakerMessages, CaretakerToday, CaretakerRepairs } from "./mkeja/caretaker";
 import { OpsSales } from "./mkeja/sales";
 import {
-  InvoicePanel, PenaltyList, TenantBills, RuleBook, OpsPenalties, DEMO_RULES, penaltiesFromDoc,
+  InvoicePanel, InvoiceModal, PenaltyList, TenantBills, RuleBook, OpsPenalties, DEMO_RULES, penaltiesFromDoc,
 } from "./mkeja/billing";
 import {
   DEMO_INVOICE, DEMO_BILLS,
@@ -194,7 +194,7 @@ const RepairsScreen = () => {
             <div key={r.id} className="py-3.5" style={{ borderTop: i ? `1px solid ${T.line}` : "none" }}>
               <div style={t(13.5, 600, T.ink)}>{r.t}</div>
               <div style={t(12, 400, T.dim)}>{r.who}. {r.when}</div>
-              <Steps steps={["Reported", "Assigned", "On the way", "Fixed"]} at={r.at} />
+              <Steps steps={["Reported", "Assigned", "In progress", "Fixed"]} at={r.at} />
             </div>
           ))}
         </Panel>
@@ -1717,8 +1717,15 @@ const DisputeModal = ({ data, close }) => {
 const Modals = () => {
   const { modal, close } = useApp();
   if (!modal) return null;
-  const P = { pay: PayModal, invite: InviteModal, list: ListModal, unit: UnitModal, pet: PetModal, dispute: DisputeModal }[modal.type];
-  return P ? <P data={modal.data || {}} close={close} key={modal.type + JSON.stringify(modal.data || {})} /> : null;
+  const P = {
+    pay: PayModal, invite: InviteModal, list: ListModal, unit: UnitModal,
+    pet: PetModal, dispute: DisputeModal, invoice: InvoiceModal,
+  }[modal.type];
+  if (!P) return null;
+  // An invoice carries its whole document, so key it by the bill rather than by
+  // stringifying the data the way the small sheets do.
+  const key = modal.type + (modal.data?.invoiceId ?? modal.data?.doc?.id ?? JSON.stringify(modal.data || {}));
+  return <P data={modal.data || {}} close={close} key={key} />;
 };
 
 /* ================================================================ SHELL */

@@ -15,7 +15,7 @@
 
 import React, { useState, useEffect } from "react";
 import {
-  Scale, FileText, Download, Printer, Check, ChevronDown, Camera, ShieldAlert, Receipt, Clock,
+  Scale, FileText, Printer, Check, ChevronDown, Camera, X, ExternalLink, ShieldAlert, Receipt, Clock,
 } from "lucide-react";
 import { api } from "@/lib/api-client";
 import {
@@ -339,10 +339,134 @@ export const InvoiceDocument = ({ doc, onDispute = null, onWaive = null, onUphol
   );
 };
 
+/* ---------------------------------------------------------------- the popup */
+// Printing a modal would otherwise print the page behind it. The overlay is a
+// direct child of .k-app, so for print we hide its siblings and let the panel
+// flow down the page at full height.
+const MODAL_PRINT_CSS = `
+@media print {
+  body { background: #fff !important }
+  .k-app > *:not(.k-inv) { display: none !important }
+  .k-inv { position: static !important; display: block !important; padding: 0 !important }
+  .k-inv-back { display: none !important }
+  .k-inv-panel { max-height: none !important; overflow: visible !important; box-shadow: none !important;
+                 border-radius: 0 !important; max-width: none !important; width: 100% !important }
+  .k-inv-bar { display: none !important }
+}
+`;
+
+/** A bill the app already knows about, shown without leaving the screen you're on. */
+const docFromBill = (b) => ({
+  id: b.id,
+  number: b.number,
+  kind: b.kind,
+  description: b.what,
+  period: b.period ?? null,
+  dueOn: b.dueOn ?? null,
+  status: b.status,
+  paidAt: b.paidAt ?? null,
+  etimsReceipt: b.etims ?? null,
+  totalKes: b.amount,
+  chargesKes: b.amount - (b.penaltyKes ?? 0) + (b.creditKes ?? 0),
+  penaltyKes: b.penaltyKes ?? 0,
+  creditKes: b.creditKes ?? 0,
+  lines: (b.lines?.length
+    ? b.lines.map((l, i) => ({ id: `${b.id}-${i}`, kind: l.kind, description: l.description, amountKes: l.amount, evidence: null, penaltyId: null }))
+    : [{ id: `${b.id}-1`, kind: b.kind, description: b.what, amountKes: b.amount - (b.penaltyKes ?? 0), evidence: null, penaltyId: null },
+       ...(b.penaltyKes ? [{ id: `${b.id}-p`, kind: "penalty", description: "Estate penalty", amountKes: b.penaltyKes, evidence: null, penaltyId: null }] : [])]),
+  penalties: [],
+  payer: null,
+  unit: null,
+  issuer: null,
+  payments: [],
+});
+
+/**
+ * The invoice, opened over whatever you were doing. It loads the bill fresh, so
+ * what you read here is what the estate office has, not what the screen behind
+ * it happened to be holding.
+ */
+export const InvoiceModal = ({ data, close }) => {
+  const { live, fail, modal } = useApp();
+  const [doc, setDoc] = useState(data.doc ?? null);
+  const [busy, setBusy] = useState(!doc);
+  const [err, setErr] = useState(null);
+  const out = modal && modal.closing;
+
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && close();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [close]);
+
+  useEffect(() => {
+    if (doc || !data.invoiceId) { setBusy(false); return; }
+    if (!live) { setBusy(false); setErr("This bill isn't in the sample data."); return; }
+    let alive = true;
+    api.invoice(data.invoiceId)
+      .then((d) => alive && setDoc(d))
+      .catch((e) => { if (alive) { setErr(e.message); fail(e); } })
+      .finally(() => alive && setBusy(false));
+    return () => { alive = false; };
+  }, [live, data.invoiceId]);
+
+  return (
+    <div className="k-inv fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog" aria-modal="true" aria-label={doc ? `Invoice ${doc.number}` : "Invoice"}>
+      <style>{MODAL_PRINT_CSS}</style>
+      <div className={cx("k-inv-back absolute inset-0", out ? "k-fadeout" : "k-fadein")}
+        style={{ background: "rgba(20,21,36,.55)" }} onClick={close} />
+      <div className={cx("k-inv-panel relative w-full flex flex-col rounded-t-3xl sm:rounded-3xl overflow-hidden", out ? "k-out" : "k-rise")}
+        style={{ background: T.paper, maxWidth: 880, maxHeight: "92vh", boxShadow: "0 30px 60px -24px rgba(20,21,40,.6)" }}>
+
+        <div className="k-inv-bar flex items-center justify-between gap-3 px-4 sm:px-5 py-3 shrink-0"
+          style={{ borderBottom: `1px solid ${T.line}`, background: T.paper }}>
+          <div className="min-w-0">
+            <div style={t(14.5, 600, T.ink)} className="truncate">{doc ? doc.description : "Invoice"}</div>
+            <div style={t(12, 400, T.dim)} className="truncate">{doc ? doc.number : "Loading"}</div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {doc && <Btn sm kind="line" icon={Printer} onClick={() => window.print()}>Print</Btn>}
+            {doc && !doc.demo && (
+              <a href={`/invoice/${doc.id}`} target="_blank" rel="noopener noreferrer" aria-label="Open the invoice in a new tab"
+                className="k-btn hidden sm:inline-flex items-center justify-center" style={{ width: 36, height: 36, borderRadius: 999, background: T.sunk }}>
+                <ExternalLink size={15} color={T.ink2} />
+              </a>
+            )}
+            <button className="k-btn flex items-center justify-center" aria-label="Close" onClick={close}
+              style={{ width: 36, height: 36, borderRadius: 999, background: T.sunk }}>
+              <X size={17} color={T.dim} />
+            </button>
+          </div>
+        </div>
+
+        <div className="overflow-y-auto" style={{ background: T.stone }}>
+          {busy && (
+            <div className="px-5 py-10 text-center">
+              <div className="k-dots inline-block" aria-label="Loading the invoice"><span /><span /><span /></div>
+            </div>
+          )}
+          {!busy && !doc && (
+            <div className="px-5 py-10 text-center">
+              <p style={t(14, 600, T.ink)}>We couldn&apos;t open that invoice.</p>
+              <p style={t(13, 400, T.dim)} className="mt-1">{err ?? "It may belong to another account, or it may have been cancelled."}</p>
+            </div>
+          )}
+          {doc && (
+            <div className="p-0 sm:p-4">
+              <InvoiceDocument doc={doc} />
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 /* -------------------------------------------------------- inside the app */
 /** Fetches one invoice and shows it, with the tenant's dispute flow wired up. */
 export const InvoicePanel = ({ invoiceId, demoDoc, canWaive }) => {
-  const { live, toast, fail } = useApp();
+  const { live, toast, fail, open: openModal } = useApp();
   const [doc, setDoc] = useState(demoDoc ?? null);
   const [busy, setBusy] = useState(!!live && !!invoiceId);
   const [form, setForm] = useState(null);   // { penalty, mode: 'dispute' | 'waive' | 'uphold' }
@@ -411,7 +535,7 @@ export const InvoicePanel = ({ invoiceId, demoDoc, canWaive }) => {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 k-noprint">
         <Btn sm kind="line" icon={Printer} onClick={() => window.print()}>Print</Btn>
-        <Btn sm kind="line" icon={Download} onClick={() => window.open(`/invoice/${doc.id}`, "_blank", "noopener")}>
+        <Btn sm kind="line" icon={Receipt} onClick={() => openModal("invoice", { doc })}>
           Open the full invoice
         </Btn>
         {doc.etimsReceipt && <Chip tone="ok"><Check size={12} /> eTIMS {doc.etimsReceipt}</Chip>}
@@ -444,6 +568,7 @@ export const InvoicePanel = ({ invoiceId, demoDoc, canWaive }) => {
 
 /** The list a tenant, an owner or the office reads: every penalty, newest first. */
 export const PenaltyList = ({ items, title = "Penalties", note, staff, onAct, empty }) => {
+  const { open: openModal } = useApp();
   const [open, setOpen] = useState(null);
   if (!items.length) {
     return (
@@ -488,7 +613,7 @@ export const PenaltyList = ({ items, title = "Penalties", note, staff, onAct, em
                       {!staff && p.status === "charged" && <Btn sm kind="line" onClick={() => onAct(p, "dispute")}>This isn&apos;t right</Btn>}
                       {staff && p.status !== "waived" && <Btn sm kind="line" onClick={() => onAct(p, "waive")}>Waive it</Btn>}
                       {staff && p.status === "disputed" && <Btn sm onClick={() => onAct(p, "uphold")}>Uphold it</Btn>}
-                      {p.invoiceId && <Btn sm kind="line" icon={Receipt} onClick={() => window.open(`/invoice/${p.invoiceId}`, "_blank", "noopener")}>See the invoice</Btn>}
+                      {p.invoiceId && <Btn sm kind="line" icon={Receipt} onClick={() => openModal("invoice", { invoiceId: p.invoiceId })}>See the invoice</Btn>}
                     </div>
                   )}
                 </div>
@@ -502,7 +627,9 @@ export const PenaltyList = ({ items, title = "Penalties", note, staff, onAct, em
 };
 
 /** Bill history, with penalties called out and a link to each document. */
-export const TenantBills = ({ bills }) => (
+export const TenantBills = ({ bills }) => {
+  const { open: openModal, live } = useApp();
+  return (
   <Panel pad={0} style={{ overflow: "hidden" }}>
     <div className="px-5 pt-4 pb-1">
       <PanelHead title="Your bills" note="Every invoice you have been sent, with what was on it" />
@@ -527,14 +654,15 @@ export const TenantBills = ({ bills }) => (
           <span className="block"><Chip tone={STATUS_TONE[b.status] ?? "neutral"}>{STATUS_WORD[b.status] ?? b.status}</Chip></span>
         </span>
         <span className="col-span-4 sm:col-span-1 flex justify-end">
-          <button className="k-btn p-2" aria-label={`Open invoice ${b.number}`} onClick={() => window.open(`/invoice/${b.id}`, "_blank", "noopener")}>
+          <button className="k-btn p-2" aria-label={`Open invoice ${b.number}`} onClick={() => openModal("invoice", { invoiceId: b.id, doc: live ? null : docFromBill(b) })}>
             <Receipt size={16} color={T.ink2} />
           </button>
         </span>
       </div>
     ))}
   </Panel>
-);
+  );
+};
 
 /** What the estate may charge, in plain words. Residents see this before they are charged. */
 export const RuleBook = ({ rules, title = "The estate's penalty rules" }) => (
