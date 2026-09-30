@@ -33,7 +33,13 @@ export async function settlePayment(
     if (payment.invoice_id) {
       const paidAt = new Date().toISOString();
       const { data: inv } = await admin.from("invoices").update({ status: "paid", paid_at: paidAt })
-        .eq("id", payment.invoice_id).select("id, kind, description, amount_kes, etims_required").single();
+        .eq("id", payment.invoice_id).select("id, kind, description, amount_kes, etims_required, deal_id").single();
+      // A booking fee or deposit landing is what moves a sale on, so the
+      // pipeline follows the money rather than someone's memory of it.
+      if (inv?.deal_id) {
+        const { error } = await admin.rpc("settle_deal_stage", { p_invoice: inv.id });
+        if (error) console.error("[deal]", error);
+      }
       if (inv?.kind === "order") {
         const { data: order } = await admin.from("orders").update({ status: "paid" }).eq("invoice_id", inv.id).select("listing_id").single();
         if (order) await admin.from("listings").update({ status: "sold" }).eq("id", order.listing_id);

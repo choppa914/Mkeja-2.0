@@ -3,7 +3,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { HttpError } from "@/lib/http";
 import { isDemo } from "@/lib/env";
 
-export type Role = "tenant" | "homeowner" | "operator" | "shopper";
+export type Role = "tenant" | "homeowner" | "operator" | "caretaker" | "shopper";
 export type Profile = { id: string; full_name: string; phone: string | null; roles: Role[]; org_id: string | null };
 
 export async function requireUser() {
