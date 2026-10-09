@@ -5,7 +5,7 @@ import {
   Home, Wallet, Wrench, Droplets, Zap, Bell, Search, Check, Plus, Share2, ChevronRight, ChevronDown,
   Sparkles, Receipt, CreditCard, User, Users, Building2, Store, Wifi, Trash2, X, KeyRound, PawPrint,
   Package, Landmark, Smartphone, ShieldCheck, Download, UserPlus, Truck, Copy, Send, Phone, LayoutGrid,
-  HandCoins, Heart, Star, Clock, MessageSquare, Megaphone, Scale, Handshake,
+  HandCoins, Heart, Star, Clock, MessageSquare, Megaphone, Scale, Handshake, DoorOpen,
 } from "lucide-react";
 import { api } from "@/lib/api-client";
 import {
@@ -17,6 +17,9 @@ import {
 import { TenantReports, OpsReports, CaretakerReports } from "./mkeja/incidents";
 import { TenantCaretaker, CaretakerMessages, CaretakerToday, CaretakerRepairs } from "./mkeja/caretaker";
 import { OpsSales } from "./mkeja/sales";
+import {
+  PdfModal, TenantOnboarding, OwnerPurchase, OwnerIncoming, TenantMoveIn, CaretakerMoveIns,
+} from "./mkeja/onboarding";
 import {
   InvoicePanel, InvoiceModal, PenaltyList, TenantBills, RuleBook, OpsPenalties, DEMO_RULES, penaltiesFromDoc,
 } from "./mkeja/billing";
@@ -558,6 +561,7 @@ TN.services = () => {
 };
 TN.market = MarketScreen;
 TN.account = () => <Account who="tenant" />;
+TN.movein = TenantMoveIn;
 
 /* ============================================================= HOMEOWNER */
 const HO = {};
@@ -837,6 +841,7 @@ HO.tenants = () => {
         ["Disputed", String(penalties.filter((p) => p.status === "disputed").length), "awaiting the office"],
         ["Reports open", String(openReports.length), openReports.length ? "with the estate" : "all answered", openReports.length ? "due" : "ok"],
       ]} />
+      <OwnerIncoming owner={live?.me?.name ?? "Grace Njoroge"} />
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7">
           <PenaltyList items={penalties} staff title="Penalties on your homes"
@@ -893,6 +898,7 @@ HO.meters = () => {
 };
 HO.market = MarketScreen;
 HO.account = () => <Account who="homeowner" />;
+HO.purchase = OwnerPurchase;
 
 /* =================================================================== IHS */
 /* The operator works through volume, so this role trades scenes for density:
@@ -1156,6 +1162,15 @@ IH.money = () => {
 };
 
 IH.leasing = () => {
+  const [tab, setTab] = useState("pipeline");
+  return (
+    <div className="space-y-5">
+      <Seg label="Leasing view" value={tab} onChange={setTab} options={[["pipeline", "Pipeline"], ["onboarding", "Vetting & onboarding"]]} />
+      <div key={tab} className="k-page">{tab === "pipeline" ? <LeasingPipeline /> : <TenantOnboarding />}</div>
+    </div>
+  );
+};
+const LeasingPipeline = () => {
   const { toast, live, fail } = useApp();
   const STAGES = ["New", "Screening", "Offer", "Signed"];
   const NEXT = { New: "Start screening", Screening: "Send offer", Offer: "Mark signed" };
@@ -1319,6 +1334,7 @@ CT.reports = CaretakerReports;
 CT.messages = CaretakerMessages;
 CT.fix = CaretakerRepairs;
 CT.account = () => <Account who="caretaker" />;
+CT.movein = CaretakerMoveIns;
 
 /* ================================================================= BUYER */
 const BY = {};
@@ -1508,16 +1524,17 @@ const PayModal = ({ data, close }) => {
   const finish = (paid = amount) => {
     setStage("done");
     if (kind === "rent") payRent(); if (kind === "sc") setScPaid(true); if (kind === "order") addOrder(data.order, paid);
+    data.onPaid?.(paid);
     toast(`Paid ${fmt(paid)}`);
   };
   // Demo mode: pretend M-Pesa answers after a moment.
   useEffect(() => {
-    if (live || stage !== "waiting") return;
+    if ((live && !data.demo) || stage !== "waiting") return;
     const id = setTimeout(() => finish(), 1800);
     return () => clearTimeout(id);
   }, [stage]);
   const start = async () => {
-    if (!live) { setStage("waiting"); return; }
+    if (!live || data.demo) { setStage("waiting"); return; }
     setErr(null); setStage("sending");
     try {
       let invoiceId = data.invoiceId ?? bill?.invoiceId;
@@ -1719,7 +1736,7 @@ const Modals = () => {
   if (!modal) return null;
   const P = {
     pay: PayModal, invite: InviteModal, list: ListModal, unit: UnitModal,
-    pet: PetModal, dispute: DisputeModal, invoice: InvoiceModal,
+    pet: PetModal, dispute: DisputeModal, invoice: InvoiceModal, pdf: PdfModal,
   }[modal.type];
   if (!P) return null;
   // An invoice carries its whole document, so key it by the bill rather than by
@@ -1733,14 +1750,14 @@ const ROLES = {
   tenant: {
     name: "Tenant", person: "Faith Adhiambo", me: "Faith A.",
     pulse: "All calm at B-04. A guest is expected at 2 PM.", screens: TN,
-    nav: [["today", "Today", Home], ["rent", "Rent", Wallet], ["report", "Report", Megaphone],
+    nav: [["today", "Today", Home], ["rent", "Rent", Wallet], ["movein", "Move-in", DoorOpen], ["report", "Report", Megaphone],
       ["caretaker", "Caretaker", MessageSquare], ["visitors", "Visitors", UserPlus], ["fix", "Repairs", Wrench],
       ["services", "Services", PawPrint], ["market", "Sell", Store], ["account", "Account", User]],
   },
   homeowner: {
     name: "Homeowner", person: "Grace Njoroge", me: "Grace N.",
     pulse: "2 of 3 rentals let. Service charge due 5 October.", screens: HO,
-    nav: [["today", "Today", Home], ["portfolio", "Portfolio", Building2], ["charges", "Service charge", Receipt],
+    nav: [["today", "Today", Home], ["portfolio", "Portfolio", Building2], ["purchase", "Purchase", Landmark], ["charges", "Service charge", Receipt],
       ["payments", "Payments", CreditCard], ["tenants", "Tenants", Users], ["fix", "Repairs", Wrench],
       ["meters", "Utilities", Droplets], ["market", "Sell", Store], ["account", "Account", User]],
   },
@@ -1755,7 +1772,7 @@ const ROLES = {
     name: "Caretaker", person: "Musa Kariuki", me: "Musa K.",
     pulse: "3 reports open at Kilimani Heights. 2 residents waiting.", screens: CT,
     nav: [["today", "Today", Home], ["reports", "Reports", Megaphone], ["messages", "Messages", MessageSquare],
-      ["fix", "Repairs", Wrench], ["account", "Account", User]],
+      ["movein", "Move-ins", DoorOpen], ["fix", "Repairs", Wrench], ["account", "Account", User]],
   },
   buyer: {
     name: "Shopper", person: "John Mutua", me: "John M.",

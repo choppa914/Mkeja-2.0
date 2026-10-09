@@ -170,6 +170,7 @@ These panels still show sample content in live mode and are the next things to c
 - **Operator:** finance day chart and allocation bar, transaction list, empty-homes list, vendor stats.
 - **Shopper:** delivery tracking detail.
 - **Everywhere:** the photo and document upload tiles. The upload API exists; the tiles don't call it yet.
+- **Onboarding** (`src/components/mkeja/onboarding.jsx`): buyer and tenant vetting, approval and move-in files, on every role's page. They share one in-page store and are not yet saved to the database.
 
 ## Checks already run
 
