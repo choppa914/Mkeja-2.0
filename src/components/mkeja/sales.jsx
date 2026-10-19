@@ -20,6 +20,7 @@ import {
   T, t, display, num, fmt, short, plural, useApp, Panel, PanelHead, OpsHead, Ticker, Chip, Btn, Seg, Lead,
   Item, Money, Bar, Field, Figures, Timeline, StageDots, Insight, Sheet,
 } from "./ui";
+import { BuyerOnboarding, DealVetting, saleBillDoc } from "./onboarding";
 
 export const STAGES = ["enquiry", "viewing", "reserved", "booking_paid", "deposit_paid", "agreement", "completed"];
 const STAGE_LABEL = {
@@ -163,7 +164,9 @@ const demoSales = () => {
 };
 
 /* --------------------------------------------------------------- the bills */
-const Bills = ({ d, onRaise, busy }) => (
+const Bills = ({ d, onRaise, busy }) => {
+  const { open } = useApp();
+  return (
   <div>
     <h3 style={t(13, 600, T.ink)} className="mb-2">Money on this sale</h3>
     <div className="grid gap-px overflow-hidden" style={{ background: T.line, borderRadius: 16 }}>
@@ -180,7 +183,7 @@ const Bills = ({ d, onRaise, busy }) => (
     {d.bills.length > 0 && (
       <div className="mt-4">
         {d.bills.map((b, i) => (
-          <Item key={b.id} lead={<Lead icon={b.status === "paid" ? Check : Receipt} tone={b.status === "paid" ? "ok" : "due"} />}
+          <Item key={b.id} onClick={() => open("pdf", { doc: saleBillDoc(d, b) })} lead={<Lead icon={b.status === "paid" ? Check : Receipt} tone={b.status === "paid" ? "ok" : "due"} />}
             title={`${BILL_LABEL[b.kind] ?? b.label}, ${fmt(b.amount)}`}
             detail={b.status === "paid" ? `Paid${b.paidAt ? ` ${day(b.paidAt)}` : ""}` : `Due ${day(b.dueOn) ?? "on issue"}, unpaid`}
             last={i === d.bills.length - 1}
@@ -208,7 +211,8 @@ const Bills = ({ d, onRaise, busy }) => (
       </div>
     )}
   </div>
-);
+  );
+};
 
 /* ---------------------------------------------------------------- new forms */
 const NewDeal = ({ properties, close, onDone }) => {
@@ -422,7 +426,7 @@ export const OpsSales = () => {
         ["Commission", short(S.commissionKes), "expected"],
       ]} />
 
-      <Seg label="View" value={tab} onChange={setTab} options={[["pipeline", `Pipeline (${liveDeals.length})`], ["properties", `Properties (${properties.length})`], ["money", "Sales money"]]} />
+      <Seg label="View" value={tab} onChange={setTab} options={[["pipeline", `Pipeline (${liveDeals.length})`], ["onboarding", "Buyer onboarding"], ["properties", `Properties (${properties.length})`], ["money", "Sales money"]]} />
 
       <div key={tab} className="k-page space-y-5">
         {tab === "pipeline" && (
@@ -500,6 +504,8 @@ export const OpsSales = () => {
                       </div>
                     </div>
 
+                    <DealVetting dealId={sel.id} onOpen={() => setTab("onboarding")} />
+
                     <Bills d={sel} busy={busy} onRaise={(k, amount) => raise(sel, k, amount)} />
 
                     {sel.note && <Insight last>{sel.note}</Insight>}
@@ -542,6 +548,8 @@ export const OpsSales = () => {
             </div>
           </>
         )}
+
+        {tab === "onboarding" && <BuyerOnboarding />}
 
         {tab === "properties" && (
           <Panel pad={0} style={{ overflow: "hidden" }}>
