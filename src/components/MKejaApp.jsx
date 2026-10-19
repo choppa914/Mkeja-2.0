@@ -17,6 +17,7 @@ import {
 import { TenantReports, OpsReports, CaretakerReports } from "./mkeja/incidents";
 import { TenantCaretaker, CaretakerMessages, CaretakerToday, CaretakerRepairs } from "./mkeja/caretaker";
 import { OpsSales } from "./mkeja/sales";
+import { OpsWorld, OwnerWorld } from "./mkeja/estatemap";
 import {
   PdfModal, TenantOnboarding, OwnerPurchase, OwnerIncoming, TenantMoveIn, CaretakerMoveIns,
 } from "./mkeja/onboarding";
@@ -567,11 +568,22 @@ TN.movein = TenantMoveIn;
 const HO = {};
 HO.today = () => {
   const { units, open, go, listUnit, scPaid, live } = useApp();
-  const [view, setView] = useState("rentals");
+  const [view, setView] = useState("map");
   const P = portfolio(units);
+  const me = live?.me?.name ?? "Grace Njoroge";
+  if (view === "map") {
+    const vac = units.filter((u) => u.status === "vacant").length;
+    return (
+      <div className="space-y-4">
+        <Seg label="View" value={view} onChange={setView} options={[["map", "Map"], ["rentals", `My rentals (${units.length})`], ["home", "My home"]]} />
+        <OwnerWorld units={units} estates={ESTATES} me={me} home={live ? null : { estate: "Riverside Villas", code: "C-05" }}
+          kpis={{ netShort: short(P.net), grossShort: short(P.gross), let: `${P.occ} of ${P.n}`, letNote: vac ? `${plural(vac, "home", "homes")} empty` : "every home let", yld: `${P.yld.toFixed(1)}%`, growth: `${P.growth.toFixed(1)}%` }} />
+      </div>
+    );
+  }
   return (
     <div className="space-y-6">
-      <Seg label="View" value={view} onChange={setView} options={[["home", "My home"], ["rentals", `My rentals (${units.length})`]]} />
+      <Seg label="View" value={view} onChange={setView} options={[["map", "Map"], ["rentals", `My rentals (${units.length})`], ["home", "My home"]]} />
       <div key={view} className="k-page space-y-6">
       {view === "home" ? (
         <>
@@ -966,6 +978,18 @@ const QUEUE0 = [
 ];
 
 IH.today = () => {
+  const { live } = useApp();
+  const [view, setView] = useState("map");
+  return (
+    <div className="space-y-4">
+      <Seg label="Overview" value={view} onChange={setView} options={[["map", "Estate map"], ["queue", "Work queue"]]} />
+      {view === "map"
+        ? <OpsWorld estates={live?.ops?.estates ?? ESTATES} queue={live ? (live.ops?.queue ?? []) : QUEUE0} repairs={live ? (live.ops?.workOrders ?? []) : WO0} summary={live?.ops?.summary ?? null} />
+        : <div className="k-page"><OpsQueue /></div>}
+    </div>
+  );
+};
+const OpsQueue = () => {
   const { go, toast, live, fail } = useApp();
   const S = live?.ops?.summary;
   const [queue, setQueue] = useState(live ? (live.ops?.queue ?? []) : QUEUE0);
