@@ -4,16 +4,16 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
-const C = { stone: "#E9EAE4", paper: "#FFFFFF", sunk: "#F2F3EE", ink: "#1A1B24", dim: "#7C7F8B", night: "#1E2038", light: "#FFC845", murram: "#C4502C", sage: "#2E8656", nightDim: "#A4A7C4" };
+const C = { stone: "#E9EAE4", paper: "#FFFFFF", sunk: "#F2F3EE", ink: "#1A1B24", dim: "#7C7F8B", night: "#1E2038", light: "#FFC845", murram: "#C4502C", sage: "#2E8656" };
 const field: React.CSSProperties = { width: "100%", background: C.sunk, border: "none", borderRadius: 14, padding: "12px 14px", fontSize: 15, color: C.ink, outline: "none", fontFamily: "inherit" };
 const btn = (kind: "ink" | "line"): React.CSSProperties => ({
   width: "100%", borderRadius: 999, padding: "12px 20px", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit",
-  background: kind === "ink" ? C.night : "transparent", color: kind === "ink" ? "#fff" : C.ink, border: kind === "ink" ? "none" : `1px solid #E0E1DA`,
+  background: kind === "ink" ? C.night : "transparent", color: kind === "ink" ? "#fff" : C.ink, border: kind === "ink" ? "none" : "1px solid #E0E1DA",
 });
 
 type Mode = "email" | "phone";
 
-export default function LoginForm({ demo }: { demo: boolean }) {
+export default function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const next = params.get("next") ?? "/app";
@@ -29,19 +29,6 @@ export default function LoginForm({ demo }: { demo: boolean }) {
   const [msg, setMsg] = useState<{ tone: "bad" | "ok"; text: string } | null>(
     params.get("error") === "link" ? { tone: "bad", text: "That sign-in link has expired. Sign in again." } : null,
   );
-
-  if (demo) {
-    return (
-      <Shell>
-        <h1 style={{ fontSize: 26, fontWeight: 600, color: C.ink, letterSpacing: "-0.02em", margin: 0 }}>Demo mode</h1>
-        <p style={{ color: C.dim, fontSize: 14, lineHeight: 1.6 }}>
-          Sign-in turns on once you add your Supabase keys to <code>.env.local</code>. Until then the app runs on
-          sample data, and you can open it as any of the five people who share the estate.
-        </p>
-        <button style={btn("ink")} onClick={() => router.push("/demo")}>Choose who to be</button>
-      </Shell>
-    );
-  }
 
   const sb = supabaseBrowser();
   const toKenyan = (p: string) => { const d = p.replace(/[\s-]/g, "").replace(/^\+/, ""); return d.startsWith("0") ? `+254${d.slice(1)}` : d.startsWith("254") ? `+${d}` : `+254${d}`; };
@@ -96,9 +83,6 @@ export default function LoginForm({ demo }: { demo: boolean }) {
 
       <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "18px 0", color: C.dim, fontSize: 12 }}><span style={{ flex: 1, height: 1, background: "#E0E1DA" }} />or<span style={{ flex: 1, height: 1, background: "#E0E1DA" }} /></div>
       <button onClick={google} disabled={busy} style={btn("line")}>Continue with Google</button>
-      <p style={{ fontSize: 12.5, color: C.dim, marginTop: 14, textAlign: "center" }}>
-        Just looking? <a href="/demo" style={{ color: C.ink, fontWeight: 600 }}>Open a demonstration account</a>.
-      </p>
       {mode === "email" && (
         <p style={{ textAlign: "center", fontSize: 13, color: C.dim, marginTop: 18 }}>
           {signUp ? "Already have an account? " : "New to MKeja? "}

@@ -1,9 +1,7 @@
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { isDemo } from "@/lib/env";
 import { loadBootstrap } from "@/lib/bootstrap";
 import { HttpError } from "@/lib/http";
-import { DEMO_COOKIE, demoPerson, pagePath, type DemoRole } from "@/lib/demo";
+import { pagePath, type DemoRole } from "@/lib/demo";
 
 export const dynamic = "force-dynamic";
 
@@ -12,10 +10,6 @@ export const dynamic = "force-dynamic";
  * out whose you are and sends you there.
  */
 export default async function AppPage() {
-  if (isDemo) {
-    const person = demoPerson((await cookies()).get(DEMO_COOKIE)?.value);
-    redirect(person ? pagePath(person.role) : "/demo");
-  }
   try {
     const initial = await loadBootstrap();
     redirect(pagePath(initial.role as DemoRole));

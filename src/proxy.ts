@@ -2,13 +2,20 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 /**
- * Runs before each page request: refreshes the Supabase session cookie and sends signed-out
- * visitors from /app to /login. In demo mode (no Supabase keys) it does nothing.
+ * Runs before each page request: refreshes the Supabase session cookie,
+ * blocks /demo routes, and sends signed-out visitors from /app to /login.
  */
 export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) return NextResponse.next();
+
+  if (request.nextUrl.pathname.startsWith("/demo")) {
+    const to = request.nextUrl.clone();
+    to.pathname = "/login";
+    to.search = "";
+    return NextResponse.redirect(to);
+  }
 
   let response = NextResponse.next({ request });
   const supabase = createServerClient(url, key, {

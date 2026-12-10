@@ -1,13 +1,11 @@
 import "server-only";
 import { supabaseServer } from "@/lib/supabase/server";
 import { HttpError } from "@/lib/http";
-import { isDemo } from "@/lib/env";
 
 export type Role = "tenant" | "homeowner" | "operator" | "caretaker" | "shopper";
 export type Profile = { id: string; full_name: string; phone: string | null; roles: Role[]; org_id: string | null };
 
 export async function requireUser() {
-  if (isDemo) throw new HttpError(503, "The back end isn't connected yet. Add your Supabase keys to .env.local.");
   const sb = await supabaseServer();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) throw new HttpError(401, "Sign in to continue.");
